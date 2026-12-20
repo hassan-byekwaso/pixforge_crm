@@ -1,0 +1,126 @@
+import mongoose from 'mongoose';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { app } from './app.js';
+import { connectDatabase, disconnectDatabase } from './config/database.js';
+import { env } from './config/env.js';
+import { ActivityLog } from './models/ActivityLog.js';
+import { BusinessSettings } from './models/BusinessSettings.js';
+import { Customer } from './models/Customer.js';
+import { User } from './models/User.js';
+
+const acceptanceDatabasePattern = /^pixforge_accept_[a-f0-9]{22}$/;
+const runIntegrationTests = process.env.RUN_DB_INTEGRATION_TESTS === '1';
+const integrationDescribe = runIntegrationTests ? describe : describe.skip;
+const adminEmail = process.env.ACCEPTANCE_ADMIN_EMAIL;
+const adminPassword = process.env.ACCEPTANCE_ADMIN_PASSWORD;
+const authenticatedSession = request.agent(app);
+
+integrationDescribe('MongoDB-backed Milestone 1 acceptance', () => {
+  beforeAll(async () => {
+    if (!env.MONGODB_URI || !env.JWT_SECRET) throw new Error('Acceptance tests require configured database and auth settings.');
+    const databaseName = decodeURIComponent(new URL(env.MONGODB_URI).pathname.slice(1));
+    if (!acceptanceDatabasePattern.test(databaseName)) throw new Error('Refusing to run integration tests outside an isolated acceptance database.');
+    if (!adminEmail || !adminPassword) throw new Error('Acceptance administrator credentials are required.');
+
+    await connectDatabase();
+    expect(mongoose.connection.name).toBe(databaseName);
+    await Promise.all([ActivityLog.init(), BusinessSettings.init(), Customer.init(), User.init()]);
+    expect(await User.countDocuments({ role: 'administrator' })).toBe(1);
+  });
+
+  afterAll(async () => {
+    if (mongoose.connection.readyState === 1 && acceptanceDatabasePattern.test(mongoose.connection.name)) {
+      await mongoose.connection.dropDatabase();
+    }
+    await disconnectDatabase();
+  });
+
+  it('protects every private auth, dashboard, customer, and settings route', async () => {
+    const customerId = new mongoose.Types.ObjectId().toString();
+    const privateRequests = [
+      request(app).post('/api/auth/logout'),
+      request(app).get('/api/auth/me'),
+      request(app).post('/api/auth/change-password').send({ currentPassword: 'CurrentPassword123', newPassword: 'NewPassword1234' }),
+      request(app).get('/api/dashboard'),
+      request(app).get('/api/customers'),
+      request(app).post('/api/customers').send({ fullName: 'Private' }),
+      request(app).get(`/api/customers/${customerId}`),
+      request(app).put(`/api/customers/${customerId}`).send({ fullName: 'Private' }),
+      request(app).delete(`/api/customers/${customerId}`),
+      request(app).get('/api/settings'),
+      request(app).put('/api/settings').send({ businessName: 'Private' }),
+    ];
+
+    for (const response of await Promise.all(privateRequests)) expect(response.status).toBe(401);
+    await request(app).get('/api/customers/not-an-object-id').set('Cookie', 'auth_token=invalid').expect(401);
+  });
+
+  it('validates login, authenticates the bootstrapped administrator, and supports logout', async () => {
+    await request(app).post('/api/auth/login').send({ email: 'not-an-email', password: 'short' }).expect(400);
+    await request(app).post('/api/auth/login').send({ email: adminEmail, password: 'incorrect-password' }).expect(401);
+
+    const login = await authenticatedSession.post('/api/auth/login').send({ email: adminEmail, password: adminPassword }).expect(200);
+    expect(login.body.data).toMatchObject({ email: adminEmail, role: 'administrator' });
+    expect(login.headers['set-cookie']?.some((cookie: string) => cookie.startsWith('auth_token=') && /HttpOnly/i.test(cookie))).toBe(true);
+
+    const currentUser = await authenticatedSession.get('/api/auth/me').expect(200);
+    expect(currentUser.body.data.email).toBe(adminEmail);
+    await authenticatedSession.post('/api/auth/change-password')
+      .send({ currentPassword: 'incorrect-password', newPassword: 'NewAcceptancePass123!' })
+      .expect(400);
+    await authenticatedSession.post('/api/auth/logout').expect(200);
+    await authenticatedSession.get('/api/auth/me').expect(401);
+  });
+
+  it('validates settings and customer CRUD, then reports database-backed dashboard statistics', async () => {
+    await authenticatedSession.post('/api/auth/login').send({ email: adminEmail, password: adminPassword }).expect(200);
+
+    const settings = await authenticatedSession.get('/api/settings').expect(200);
+    expect(settings.body.data.key).toBe('primary');
+    const updatedSettings = await authenticatedSession.put('/api/settings').send({
+      businessName: 'Acceptance Business', tagline: 'Test settings', email: 'acceptance@example.invalid',
+      phone: '1234567890', internationalPhone: '+1234567890', website: 'https://example.invalid',
+      address: 'Test address', country: 'Testland', currency: 'USD', timezone: 'UTC',
+    }).expect(200);
+    expect(updatedSettings.body.data.businessName).toBe('Acceptance Business');
+    await authenticatedSession.put('/api/settings').send({ businessName: '' }).expect(400);
+
+    await authenticatedSession.post('/api/customers').send({ fullName: '', email: 'bad-email' }).expect(400);
+    const customerEmail = `customer.${mongoose.connection.name.slice(-22)}@example.invalid`;
+    const created = await authenticatedSession.post('/api/customers').send({
+      fullName: '  Acceptance Customer  ', email: customerEmail.toUpperCase(), country: 'Kenya', status: 'Active',
+    }).expect(201);
+    const customerId = created.body.data._id as string;
+    expect(created.body.data.fullName).toBe('Acceptance Customer');
+    expect(created.body.data.email).toBe(customerEmail);
+
+    const fetched = await authenticatedSession.get(`/api/customers/${customerId}`).expect(200);
+    expect(fetched.body.data._id).toBe(customerId);
+    const listed = await authenticatedSession.get('/api/customers?limit=10').expect(200);
+    expect(listed.body.meta.total).toBe(1);
+    expect(listed.body.data[0]._id).toBe(customerId);
+
+    const initialDashboard = await authenticatedSession.get('/api/dashboard').expect(200);
+    expect(initialDashboard.body.data).toMatchObject({ totalCustomers: 1, activeCustomers: 1, newCustomersThisMonth: 1 });
+    expect(initialDashboard.body.data.recentCustomers[0]._id).toBe(customerId);
+
+    const updated = await authenticatedSession.put(`/api/customers/${customerId}`).send({
+      fullName: 'Acceptance Customer Updated', email: customerEmail, country: 'Kenya', status: 'Inactive',
+    }).expect(200);
+    expect(updated.body.data.fullName).toBe('Acceptance Customer Updated');
+    expect(updated.body.data.status).toBe('Inactive');
+    await authenticatedSession.put(`/api/customers/${customerId}`).send({ fullName: '' }).expect(400);
+
+    const filtered = await authenticatedSession.get('/api/customers?status=Inactive').expect(200);
+    expect(filtered.body.meta.total).toBe(1);
+    const updatedDashboard = await authenticatedSession.get('/api/dashboard').expect(200);
+    expect(updatedDashboard.body.data).toMatchObject({ totalCustomers: 1, activeCustomers: 0, newCustomersThisMonth: 1 });
+
+    await authenticatedSession.delete(`/api/customers/${customerId}`).expect(200);
+    await authenticatedSession.get(`/api/customers/${customerId}`).expect(404);
+    await authenticatedSession.delete(`/api/customers/${customerId}`).expect(404);
+    const emptyDashboard = await authenticatedSession.get('/api/dashboard').expect(200);
+    expect(emptyDashboard.body.data).toMatchObject({ totalCustomers: 0, activeCustomers: 0, newCustomersThisMonth: 0 });
+  }, 30_000);
+});

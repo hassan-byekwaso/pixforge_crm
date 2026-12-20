@@ -1,0 +1,35 @@
+import { useState } from 'react';
+import { NavLink, Outlet } from 'react-router-dom';
+import { LayoutDashboard, Users, Settings as SettingsIcon, Menu, X, LogOut } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+
+export function AppLayout() {
+  const [open, setOpen] = useState(false);
+  const { user, logout } = useAuth();
+
+  return (
+    <div className="app-shell">
+      <aside className={open ? 'sidebar open' : 'sidebar'}>
+        <div className="brand"><span className="brand-mark">P</span><div><strong>PixForge</strong><small>AI CRM</small></div></div>
+        <button className="sidebar-close icon-button" onClick={() => setOpen(false)} aria-label="Close navigation"><X size={18} /></button>
+        <nav>
+          <NavLink to="/" end onClick={() => setOpen(false)}><LayoutDashboard size={18} /><span>Overview</span></NavLink>
+          <NavLink to="/customers" onClick={() => setOpen(false)}><Users size={18} /><span>Customers</span></NavLink>
+          <NavLink to="/settings" onClick={() => setOpen(false)}><SettingsIcon size={18} /><span>Settings</span></NavLink>
+        </nav>
+      </aside>
+      {open && <button className="sidebar-backdrop" onClick={() => setOpen(false)} aria-label="Close navigation" />}
+      <div className="app-main">
+        <header className="topbar">
+          <button className="icon-button menu-button" onClick={() => setOpen(true)} aria-label="Open navigation"><Menu size={20} /></button>
+          <div className="topbar-title">PixForge AI CRM</div>
+          <div className="profile">
+            <div className="profile-copy"><strong>{user?.name}</strong><span>Administrator</span></div>
+            <button className="icon-button" onClick={() => void logout()} aria-label="Sign out"><LogOut size={18} /></button>
+          </div>
+        </header>
+        <main className="content"><Outlet /></main>
+      </div>
+    </div>
+  );
+}
