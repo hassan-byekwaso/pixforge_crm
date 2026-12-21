@@ -8,6 +8,7 @@ import { createQuotationSchema, updateQuotationSchema } from './validators/quota
 import { createTaskSchema, taskQuerySchema } from './validators/task.js';
 import { effectiveStatus, nairobiTodayBounds } from './controllers/followUpController.js';
 import { FollowUp } from './models/FollowUp.js';
+import { Customer } from './models/Customer.js';
 
 describe('PixForge CRM API foundation', () => {
   it('reports service health without a database connection', async () => {
@@ -134,6 +135,12 @@ describe('PixForge CRM API foundation', () => {
     });
     expect(customer.fullName).toBe('Jane Doe');
     expect(customer.email).toBe('jane@example.com');
+  });
+
+  it('defines one sparse index for each optional customer contact field', () => {
+    const contactIndexes = Customer.schema.indexes().filter(([fields]) => fields.email === 1 || fields.phone === 1);
+    expect(contactIndexes).toHaveLength(2);
+    expect(contactIndexes.every(([, options]) => options?.sparse === true)).toBe(true);
   });
 
   it('validates and normalizes lead creation data', () => {

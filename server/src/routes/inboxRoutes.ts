@@ -42,11 +42,11 @@ inboxRoutes.get('/conversations/:id',async(req,res)=>{
 
 inboxRoutes.put('/conversations/:id',async(req,res)=>{
  const id=idSchema.parse(req.params.id);const input=conversationUpdateSchema.parse(req.body);if(input.assignedPerson&&!(await User.exists({_id:input.assignedPerson,isActive:true})))throw new AppError(404,'Assigned person not found','ASSIGNED_PERSON_NOT_FOUND');
- const item=await Conversation.findByIdAndUpdate(id,input,{new:true,runValidators:true}).populate('customer','fullName companyName email phone').populate('assignedPerson','name email');if(!item)throw new AppError(404,'Conversation not found','CONVERSATION_NOT_FOUND');res.json({success:true,data:item});
+ const item=await Conversation.findByIdAndUpdate(id,input,{returnDocument:'after',runValidators:true}).populate('customer','fullName companyName email phone').populate('assignedPerson','name email');if(!item)throw new AppError(404,'Conversation not found','CONVERSATION_NOT_FOUND');res.json({success:true,data:item});
 });
 
 inboxRoutes.post('/conversations/:id/read',async(req,res)=>{
- const id=idSchema.parse(req.params.id);const item=await Conversation.findByIdAndUpdate(id,{unread:0},{new:true});if(!item)throw new AppError(404,'Conversation not found','CONVERSATION_NOT_FOUND');res.json({success:true,data:item});
+ const id=idSchema.parse(req.params.id);const item=await Conversation.findByIdAndUpdate(id,{unread:0},{returnDocument:'after'});if(!item)throw new AppError(404,'Conversation not found','CONVERSATION_NOT_FOUND');res.json({success:true,data:item});
 });
 
 inboxRoutes.post('/conversations/:id/messages',async(req,res)=>{

@@ -35,7 +35,7 @@ export async function createCustomer(req: Request, res: Response): Promise<void>
 
 export async function updateCustomer(req: Request, res: Response): Promise<void> {
   const input = customerSchema.parse(req.body);
-  const customer = await Customer.findByIdAndUpdate(req.params.id, input, { new: true, runValidators: true });
+  const customer = await Customer.findByIdAndUpdate(req.params.id, input, { returnDocument: 'after', runValidators: true });
   if (!customer) throw new AppError(404, 'Customer not found', 'CUSTOMER_NOT_FOUND');
   await ActivityLog.create({ actor: req.auth!.sub, action: 'customer.updated', entityType: 'Customer', entityId: customer.id });
   res.json({ success: true, data: customer });

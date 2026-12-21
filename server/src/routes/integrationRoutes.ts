@@ -19,7 +19,7 @@ integrationRoutes.post('/accounts',requireAuth,async(req,res)=>{
  if(!token)throw new AppError(400,'Authorization token is required','INTEGRATION_TOKEN_REQUIRED');
  if(!process.env.INTEGRATION_ENCRYPTION_KEY||process.env.INTEGRATION_ENCRYPTION_KEY.length<32)throw new AppError(503,'Integration encryption key is not configured','INTEGRATION_NOT_CONFIGURED');
  const encryptedToken=encryptSecret(token);if(!encryptedToken)throw new AppError(503,'Integration encryption is unavailable','INTEGRATION_NOT_CONFIGURED');
- const account=await IntegrationAccount.findOneAndUpdate({provider,accountLabel},{provider,accountLabel,encryptedToken,tokenUpdatedAt:new Date(),status:'Configured'},{upsert:true,new:true,setDefaultsOnInsert:true});
+ const account=await IntegrationAccount.findOneAndUpdate({provider,accountLabel},{provider,accountLabel,encryptedToken,tokenUpdatedAt:new Date(),status:'Configured'},{upsert:true,returnDocument:'after',setDefaultsOnInsert:true});
  res.status(201).json({success:true,data:{id:account.id,provider:account.provider,status:account.status,accountLabel:account.accountLabel,liveEnabled:false}});
 });
 

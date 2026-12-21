@@ -113,7 +113,7 @@ export async function convertLead(req: Request, res: Response): Promise<void> {
   const lockClaim = await Lead.findOneAndUpdate(
     { _id: id, status: 'Won', convertedToCustomer: { $exists: false }, conversionLockId: { $exists: false } },
     { $set: { conversionLockId: lockId, conversionLockAt: new Date() } },
-    { new: true },
+    { returnDocument: 'after' },
   );
 
   if (!lockClaim) {

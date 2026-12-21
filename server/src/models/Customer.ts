@@ -10,8 +10,8 @@ export interface CustomerDocument extends Document {
 const customerSchema = new Schema<CustomerDocument>({
   fullName: { type: String, required: true, trim: true, maxlength: 120 },
   companyName: { type: String, trim: true, maxlength: 160 },
-  email: { type: String, trim: true, lowercase: true, sparse: true },
-  phone: { type: String, trim: true, sparse: true },
+  email: { type: String, trim: true, lowercase: true },
+  phone: { type: String, trim: true },
   whatsapp: { type: String, trim: true },
   location: { type: String, trim: true, maxlength: 160 },
   country: { type: String, trim: true, default: 'Kenya', maxlength: 100 },
