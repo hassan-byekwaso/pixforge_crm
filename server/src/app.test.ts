@@ -64,6 +64,16 @@ describe('PixForge CRM API foundation', () => {
     expect(response.status).toBe(401);
   });
 
+  it('requires authentication for notification listing and read updates', async () => {
+    const id = '507f1f77bcf86cd799439011';
+    const [list, markRead] = await Promise.all([
+      request(app).get('/api/notifications'),
+      request(app).post(`/api/notifications/${id}/read`),
+    ]);
+    expect(list.status).toBe(401);
+    expect(markRead.status).toBe(401);
+  });
+
   it('requires authentication for every follow-up endpoint', async () => {
     const id = '507f1f77bcf86cd799439011';
     const responses = await Promise.all([

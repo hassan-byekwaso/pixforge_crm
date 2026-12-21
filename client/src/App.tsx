@@ -12,6 +12,7 @@ import { Tasks } from './pages/Tasks';
 import { Quotations } from './pages/Quotations';
 import { Inbox } from './pages/Inbox';
 import { Reports } from './pages/Reports';
+import { Notifications } from './pages/Notifications';
 
 export function App() {
   const { user, loading } = useAuth();
@@ -30,6 +31,7 @@ export function App() {
         <Route path="/quotations" element={<Quotations />} />
         <Route path="/inbox" element={<Inbox />} />
         <Route path="/reports" element={<Reports />} />
+        <Route path="/notifications" element={<Notifications />} />
         <Route path="/settings" element={<Settings />} />
       </Route>
       <Route path="*" element={<Navigate to={user ? '/' : '/login'} replace />} />

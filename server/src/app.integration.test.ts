@@ -64,6 +64,8 @@ integrationDescribe('MongoDB-backed Milestone 1 acceptance', () => {
       request(app).post(`/api/follow-ups/${customerId}/reschedule`).send({}),
       request(app).post(`/api/follow-ups/${customerId}/complete`).send({}),
       request(app).post(`/api/follow-ups/${customerId}/cancel`).send({}),
+      request(app).get('/api/notifications'),
+      request(app).post(`/api/notifications/${customerId}/read`),
       request(app).get('/api/leads'),
       request(app).post('/api/leads').send({ fullName: 'Private' }),
       request(app).get(`/api/leads/${customerId}`),
@@ -429,6 +431,17 @@ integrationDescribe('MongoDB-backed Milestone 1 acceptance', () => {
       payload: { recipient: assignedPerson, title: 'Workflow complete', message: 'Cross-module workflow notification' },
     }).expect(201);
     await authenticatedSession.post('/api/jobs/process').expect(200);
+
+    const notificationList = await authenticatedSession.get('/api/notifications').expect(200);
+    const notification = notificationList.body.data.find((item: { title: string }) => item.title === 'Workflow complete');
+    expect(notification).toMatchObject({ type: 'notification', message: 'Cross-module workflow notification', read: false });
+    expect(notification.createdAt).toBeTruthy();
+    const markedRead = await authenticatedSession.post(`/api/notifications/${notification._id}/read`).expect(200);
+    expect(markedRead.body.data.read).toBe(true);
+    const unreadNotifications = await authenticatedSession.get('/api/notifications').query({ read: false }).expect(200);
+    expect(unreadNotifications.body.data.some((item: { _id: string }) => item._id === notification._id)).toBe(false);
+    const readNotifications = await authenticatedSession.get('/api/notifications').query({ read: true }).expect(200);
+    expect(readNotifications.body.data.some((item: { _id: string }) => item._id === notification._id)).toBe(true);
 
     const reports = await authenticatedSession.get('/api/reports/summary').expect(200);
     expect(reports.body.data.customers).toBeGreaterThanOrEqual(1);
