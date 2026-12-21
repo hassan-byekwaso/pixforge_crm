@@ -31,3 +31,6 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #b9cfe0; border-c
 
 .analytics-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; margin-bottom: 18px; }.analytics-grid > div { padding: 18px; }.analytics-grid > div + div { border-left: 1px solid #edf0f2; }.analytics-grid h2 { margin: 0 0 12px; font-size: 15px; }.analytics-row { display: flex; justify-content: space-between; padding: 8px 0; border-top: 1px solid #edf0f2; color: #596272; }.analytics-row strong { color: #252a31; }
 @media (max-width: 620px) { .analytics-grid { grid-template-columns: 1fr; }.analytics-grid > div + div { border-left: 0; border-top: 1px solid #edf0f2; } }
+
+.quotation-line { display: grid; grid-template-columns: minmax(180px, 2fr) repeat(3, minmax(80px, 1fr)); gap: 8px; }
+@media (max-width: 620px) { .quotation-line { grid-template-columns: 1fr; } }

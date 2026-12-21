@@ -47,8 +47,8 @@ export function nairobiTodayBounds(now = new Date()): { start: Date; end: Date }
 export function effectiveStatus(followUp: FollowUpDocument, now = new Date()): 'Pending' | 'Completed' | 'Cancelled' | 'Overdue' | 'Today' | 'Upcoming' {
   if (followUp.status === 'Completed') return 'Completed';
   if (followUp.status === 'Cancelled') return 'Cancelled';
-  if (followUp.dueAt.getTime() < now.getTime()) return 'Overdue';
   const { start, end } = nairobiTodayBounds(now);
+  if (followUp.dueAt.getTime() < start.getTime()) return 'Overdue';
   if (followUp.dueAt.getTime() >= start.getTime() && followUp.dueAt.getTime() < end.getTime()) return 'Today';
   return 'Upcoming';
 }
@@ -88,7 +88,7 @@ export async function listFollowUps(req: Request, res: Response): Promise<void> 
   const { start, end } = nairobiTodayBounds(now);
   if (query.effectiveStatus === 'Overdue') {
     filter.status = 'Pending';
-    filter.dueAt = { ...(filter.dueAt as Record<string, unknown> | undefined), $lt: now };
+    filter.dueAt = { ...(filter.dueAt as Record<string, unknown> | undefined), $lt: start };
   } else if (query.effectiveStatus === 'Today') {
     filter.status = 'Pending';
     filter.dueAt = { ...(filter.dueAt as Record<string, unknown> | undefined), $gte: start, $lt: end };

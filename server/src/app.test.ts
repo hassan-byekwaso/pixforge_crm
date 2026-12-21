@@ -4,6 +4,8 @@ import { app } from './app.js';
 import { customerSchema } from './validators/customer.js';
 import { convertLeadSchema, createLeadSchema, leadQuerySchema, updateLeadSchema } from './validators/lead.js';
 import { createFollowUpSchema, followUpQuerySchema, rescheduleFollowUpSchema } from './validators/followUp.js';
+import { createQuotationSchema, updateQuotationSchema } from './validators/quotation.js';
+import { createTaskSchema, taskQuerySchema } from './validators/task.js';
 import { effectiveStatus, nairobiTodayBounds } from './controllers/followUpController.js';
 import { FollowUp } from './models/FollowUp.js';
 
@@ -25,6 +27,28 @@ describe('PixForge CRM API foundation', () => {
     ]);
 
     expect(responses.map((response) => response.status)).toEqual([401, 401, 401, 401, 401]);
+  });
+
+  it('validates task links and Nairobi effective filters', () => {
+    const id = '507f1f77bcf86cd799439011';
+    expect(createTaskSchema.parse({ title: 'Call customer', customer: id, priority: 'High', status: 'To Do' }).title).toBe('Call customer');
+    expect(() => createTaskSchema.parse({ title: '', customer: 'bad' })).toThrow();
+    expect(taskQuerySchema.parse({ effectiveStatus: 'Overdue' }).effectiveStatus).toBe('Overdue');
+  });
+
+  it('validates KES quotation line items and status updates', () => {
+    const customerId = '507f1f77bcf86cd799439011';
+    const quotation = createQuotationSchema.parse({
+      customer: customerId,
+      expiryDate: '2027-01-01T00:00:00.000Z',
+      serviceDescription: 'Website design',
+      lineItems: [{ description: 'Design', quantity: 2, unitPrice: 25000, discount: 10 }],
+      taxEnabled: true,
+      taxRate: 16,
+    });
+    expect(quotation.taxEnabled).toBe(true);
+    expect(() => createQuotationSchema.parse({ customer: customerId, expiryDate: '2027-01-01', serviceDescription: '', lineItems: [] })).toThrow();
+    expect(updateQuotationSchema.parse({ status: 'Sent' }).status).toBe('Sent');
   });
 
   it('validates lead conversion targets', () => {
@@ -74,8 +98,10 @@ describe('PixForge CRM API foundation', () => {
   it('derives overdue, today, upcoming and finalized follow-up statuses', () => {
     const id = '507f1f77bcf86cd799439011';
     const now = new Date('2026-12-21T09:30:00.000Z');
-    const pending = new FollowUp({ targetType: 'Lead', target: id, subject: 'Test', dueAt: new Date('2026-12-20T20:00:00.000Z'), assignedPerson: id, status: 'Pending' });
+    const pending = new FollowUp({ targetType: 'Lead', target: id, subject: 'Test', dueAt: new Date('2026-12-20T20:59:59.999Z'), assignedPerson: id, status: 'Pending' });
     expect(effectiveStatus(pending, now)).toBe('Overdue');
+    pending.dueAt = new Date('2026-12-21T08:30:00.000Z');
+    expect(effectiveStatus(pending, now)).toBe('Today');
     pending.dueAt = new Date('2026-12-21T10:00:00.000Z');
     expect(effectiveStatus(pending, now)).toBe('Today');
     pending.dueAt = new Date('2026-12-22T10:00:00.000Z');

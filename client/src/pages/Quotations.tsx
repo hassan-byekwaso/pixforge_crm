@@ -1,3 +1,87 @@
-import{useEffect,useState}from'react';import{Plus,Printer,Send}from'lucide-react';import{api,getErrorMessage,type ApiResult}from'../services/api';
-interface Quotation{_id:string;reference:string;customer:string|{fullName:string};expiryDate:string;status:string;subtotal:number;taxAmount:number;total:number;serviceDescription:string;lineItems:Array<{description:string;quantity:number;unitPrice:number;discount:number;lineTotal:number}>}
-export function Quotations(){const[items,setItems]=useState<Quotation[]>([]);const[error,setError]=useState('');const[success,setSuccess]=useState('');useEffect(()=>{api.get<ApiResult<Quotation[]>>('/quotations',{params:{limit:100}}).then(r=>setItems(r.data.data)).catch(e=>setError(getErrorMessage(e)))},[]);const send=async(q:Quotation)=>{try{await api.put(`/quotations/${q._id}`,{status:'Sent'});setSuccess('Quotation marked Sent.');setItems(items.map(i=>i._id===q._id?{...i,status:'Sent'}:i))}catch(e){setError(getErrorMessage(e))}};const kes=(n:number)=>new Intl.NumberFormat('en-KE',{style:'currency',currency:'KES',maximumFractionDigits:2}).format(n);return<><div className="page-heading"><div><h1>Quotations</h1><p>KES proposals and print-ready records</p></div><button className="button primary" onClick={()=>setSuccess('Use the API to create detailed line items; print mode is available per quotation.')}><Plus size={17}/>Create quotation</button></div>{error&&<div className="alert error">{error}</div>}{success&&<div className="alert success">{success}</div>}<section className="panel">{items.length===0?<div className="empty-state">No quotations yet.</div>:<div className="table-wrap"><table><thead><tr><th>Reference</th><th>Customer</th><th>Status</th><th>Total</th><th>Expiry</th><th></th></tr></thead><tbody>{items.map(q=><tr key={q._id}><td><strong>{q.reference}</strong></td><td>{typeof q.customer==='string'?q.customer:q.customer.fullName}</td><td><span className="status">{q.status}</span></td><td>{kes(q.total)}</td><td>{new Date(q.expiryDate).toLocaleDateString('en-KE',{timeZone:'Africa/Nairobi'})}</td><td><div className="row-actions">{q.status==='Draft'&&<button className="icon-button" onClick={()=>void send(q)} title="Mark Sent"><Send size={16}/></button>}<button className="icon-button" onClick={()=>window.print()} title="Print quotation"><Printer size={16}/></button></div></td></tr>)}</tbody></table></div>}</section></>}
+import { useEffect, useState, type FormEvent } from 'react';
+import { Plus, Printer, Send, X } from 'lucide-react';
+import { api, getErrorMessage, type ApiResult } from '../services/api';
+
+interface Quotation {
+  _id: string; reference: string; customer: string | { fullName: string }; expiryDate: string;
+  status: string; subtotal: number; taxAmount: number; total: number; serviceDescription: string;
+  lineItems: Array<{ description: string; quantity: number; unitPrice: number; discount: number; lineTotal: number }>;
+}
+
+interface Customer { _id: string; fullName: string }
+
+export function Quotations() {
+  const [items, setItems] = useState<Quotation[]>([]);
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+  const [open, setOpen] = useState(false);
+  const [customer, setCustomer] = useState('');
+  const [expiryDate, setExpiryDate] = useState('');
+  const [serviceDescription, setServiceDescription] = useState('');
+  const [taxEnabled, setTaxEnabled] = useState(false);
+  const [taxRate, setTaxRate] = useState(0);
+  const [lineItems, setLineItems] = useState([{ description: '', quantity: 1, unitPrice: 0, discount: 0 }]);
+
+  const load = async () => {
+    try {
+      const [quotationResponse, customerResponse] = await Promise.all([
+        api.get<ApiResult<Quotation[]>>('/quotations', { params: { limit: 100 } }),
+        api.get<ApiResult<Customer[]>>('/customers', { params: { limit: 100 } }),
+      ]);
+      setItems(quotationResponse.data.data);
+      setCustomers(customerResponse.data.data);
+    } catch (requestError) { setError(getErrorMessage(requestError)); }
+  };
+
+  useEffect(() => {
+    Promise.all([
+      api.get<ApiResult<Quotation[]>>('/quotations', { params: { limit: 100 } }),
+      api.get<ApiResult<Customer[]>>('/customers', { params: { limit: 100 } }),
+    ]).then(([quotationResponse, customerResponse]) => {
+      setItems(quotationResponse.data.data);
+      setCustomers(customerResponse.data.data);
+    }).catch((requestError) => setError(getErrorMessage(requestError)));
+  }, []);
+
+  const send = async (quotation: Quotation) => {
+    try {
+      await api.put(`/quotations/${quotation._id}`, { status: 'Sent' });
+      setSuccess('Quotation marked Sent.');
+      setItems(items.map((item) => item._id === quotation._id ? { ...item, status: 'Sent' } : item));
+    } catch (requestError) { setError(getErrorMessage(requestError)); }
+  };
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setError('');
+    try {
+      await api.post('/quotations', {
+        customer, expiryDate: new Date(expiryDate).toISOString(), serviceDescription,
+        lineItems, taxEnabled, taxRate,
+      });
+      setOpen(false);
+      setSuccess('Quotation created.');
+      await load();
+    } catch (requestError) { setError(getErrorMessage(requestError)); }
+  };
+
+  const kes = (value: number) => new Intl.NumberFormat('en-KE', { style: 'currency', currency: 'KES', maximumFractionDigits: 2 }).format(value);
+
+  return <>
+    <div className="page-heading"><div><h1>Quotations</h1><p>KES proposals and print-ready records</p></div><button className="button primary" onClick={() => setOpen(true)}><Plus size={17} />Create quotation</button></div>
+    {error && <div className="alert error">{error}</div>}{success && <div className="alert success">{success}</div>}
+    <section className="panel">{items.length === 0 ? <div className="empty-state">No quotations yet.</div> : <div className="table-wrap"><table><thead><tr><th>Reference</th><th>Customer</th><th>Status</th><th>Total</th><th>Expiry</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>{items.map((quotation) => <tr key={quotation._id}><td><strong>{quotation.reference}</strong></td><td>{typeof quotation.customer === 'string' ? quotation.customer : quotation.customer.fullName}</td><td><span className="status">{quotation.status}</span></td><td>{kes(quotation.total)}</td><td>{new Date(quotation.expiryDate).toLocaleDateString('en-KE', { timeZone: 'Africa/Nairobi' })}</td><td><div className="row-actions">{quotation.status === 'Draft' && <button className="icon-button" onClick={() => void send(quotation)} title="Mark Sent"><Send size={16} /></button>}<button className="icon-button" onClick={() => window.print()} title="Print quotation"><Printer size={16} /></button></div></td></tr>)}</tbody></table></div>}</section>
+
+    {open && <div className="modal-backdrop"><section className="modal"><div className="modal-header"><h2>Create quotation</h2><button className="icon-button" onClick={() => setOpen(false)} aria-label="Close"><X size={18} /></button></div><form className="form-grid" onSubmit={submit}>
+      <label>Customer<select value={customer} onChange={(event) => setCustomer(event.target.value)} required><option value="">Select customer</option>{customers.map((item) => <option key={item._id} value={item._id}>{item.fullName}</option>)}</select></label>
+      <label>Expiry date<input type="date" value={expiryDate} onChange={(event) => setExpiryDate(event.target.value)} required /></label>
+      <label className="full-width">Service description<textarea rows={3} value={serviceDescription} onChange={(event) => setServiceDescription(event.target.value)} required /></label>
+      {lineItems.map((line, index) => <div className="full-width quotation-line" key={index}><input aria-label="Line description" placeholder="Description" value={line.description} onChange={(event) => setLineItems(lineItems.map((item, itemIndex) => itemIndex === index ? { ...item, description: event.target.value } : item))} required /><input aria-label="Quantity" type="number" min="0.01" step="0.01" value={line.quantity} onChange={(event) => setLineItems(lineItems.map((item, itemIndex) => itemIndex === index ? { ...item, quantity: Number(event.target.value) } : item))} /><input aria-label="Unit price" type="number" min="0" value={line.unitPrice} onChange={(event) => setLineItems(lineItems.map((item, itemIndex) => itemIndex === index ? { ...item, unitPrice: Number(event.target.value) } : item))} /><input aria-label="Discount percent" type="number" min="0" max="100" value={line.discount} onChange={(event) => setLineItems(lineItems.map((item, itemIndex) => itemIndex === index ? { ...item, discount: Number(event.target.value) } : item))} /></div>)}
+      <button type="button" className="button secondary" onClick={() => setLineItems([...lineItems, { description: '', quantity: 1, unitPrice: 0, discount: 0 }])}>Add line</button>
+      <label><span>Apply tax</span><select value={taxEnabled ? 'true' : 'false'} onChange={(event) => setTaxEnabled(event.target.value === 'true')}><option value="false">No tax</option><option value="true">Apply tax</option></select></label>
+      {taxEnabled && <label>Tax rate (%)<input type="number" min="0" max="100" value={taxRate} onChange={(event) => setTaxRate(Number(event.target.value))} /></label>}
+      <div className="modal-actions full-width"><button type="button" className="button secondary" onClick={() => setOpen(false)}>Cancel</button><button type="submit" className="button primary">Create quotation</button></div>
+    </form></section></div>}
+  </>;
+}

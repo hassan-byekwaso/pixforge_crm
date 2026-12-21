@@ -7,6 +7,7 @@ export interface UserDocument extends Document {
   passwordHash: string;
   role: 'administrator';
   isActive: boolean;
+  sessionVersion: number;
   comparePassword(password: string): Promise<boolean>;
 }
 
@@ -18,6 +19,7 @@ const userSchema = new Schema<UserDocument, UserModel>({
   passwordHash: { type: String, required: true, select: false },
   role: { type: String, enum: ['administrator'], default: 'administrator', required: true },
   isActive: { type: Boolean, default: true },
+  sessionVersion: { type: Number, default: 0, min: 0 },
 }, { timestamps: true });
 
 userSchema.methods.comparePassword = function (password: string): Promise<boolean> {
