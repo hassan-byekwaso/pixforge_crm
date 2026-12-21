@@ -192,6 +192,10 @@ integrationDescribe('MongoDB-backed Milestone 1 acceptance', () => {
       status: 'New', source: 'Referral', priority: 'High', requestedService: 'Web design',
     }).expect(200);
     expect(filtered.body.meta.total).toBe(2);
+    const emptyFilters = await authenticatedSession.get('/api/leads').query({
+      search: '', status: '', source: '', priority: '', requestedService: '', limit: 100,
+    }).expect(200);
+    expect(emptyFilters.body.meta.total).toBe(3);
 
     const firstPage = await authenticatedSession.get('/api/leads').query({ page: 1, limit: 1, sortBy: 'createdAt', sortOrder: 'asc' }).expect(200);
     expect(firstPage.body.meta).toMatchObject({ page: 1, limit: 1, total: 3, pages: 3 });

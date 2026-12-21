@@ -34,12 +34,20 @@ export function Leads() {
   const [editing, setEditing] = useState<Lead | null>(null);
   const [form, setForm] = useState(emptyForm);
 
-  const load = async () => {
-    setLoading(true); setError('');
+  const load = async (overrides: Partial<{ search: string; status: string; source: string; priority: string }> = {}) => {
+    const filters = { search, status, source, priority, ...overrides };
+    setLoading(true); setError(''); setSuccess('');
     try {
-      const response = await api.get<ApiResult<Lead[]>>('/leads', { params: { search, status, source, priority, limit: 100 } });
+      const response = await api.get<ApiResult<Lead[]>>('/leads', { params: {
+        search: filters.search.trim() || undefined,
+        status: filters.status || undefined,
+        source: filters.source || undefined,
+        priority: filters.priority || undefined,
+        limit: 100,
+      } });
       setLeads(response.data.data);
-    } catch (requestError) { setError(getErrorMessage(requestError)); }
+      return true;
+    } catch (requestError) { setError(getErrorMessage(requestError)); return false; }
     finally { setLoading(false); }
   };
 
@@ -52,6 +60,7 @@ export function Leads() {
 
   const openCreate = () => { setEditing(null); setForm(emptyForm); setDialogOpen(true); };
   const openEdit = (lead: Lead) => {
+    setDetail(null);
     setEditing(lead); setForm({
       fullName: lead.fullName, companyName: lead.companyName ?? '', email: lead.email ?? '', phone: lead.phone ?? '',
       location: lead.location ?? '', country: lead.country, source: lead.source, requestedService: lead.requestedService,
@@ -67,18 +76,20 @@ export function Leads() {
   });
 
   const submit = async (event: FormEvent) => {
-    event.preventDefault(); setError('');
+    event.preventDefault(); setError(''); setSuccess('');
     try {
       if (editing) await api.put(`/leads/${editing._id}`, payloadFromForm());
       else await api.post('/leads', payloadFromForm());
-      setDialogOpen(false); setSuccess(editing ? 'Lead updated.' : 'Lead created.'); await load();
-    } catch (requestError) { setError(getErrorMessage(requestError)); }
+      setDialogOpen(false);
+      if (await load()) setSuccess(editing ? 'Lead updated.' : 'Lead created.');
+    } catch (requestError) { setSuccess(''); setError(getErrorMessage(requestError)); }
   };
 
   const removeLead = async (lead: Lead) => {
     if (!window.confirm(`Delete ${lead.fullName}? This cannot be undone.`)) return;
-    try { await api.delete(`/leads/${lead._id}`); setSuccess('Lead deleted.'); await load(); }
-    catch (requestError) { setError(getErrorMessage(requestError)); }
+    setError(''); setSuccess('');
+    try { await api.delete(`/leads/${lead._id}`); if (await load()) setSuccess('Lead deleted.'); }
+    catch (requestError) { setSuccess(''); setError(getErrorMessage(requestError)); }
   };
 
   const moveLead = async (lead: Lead, nextStatus: Lead['status']) => {
@@ -90,16 +101,16 @@ export function Leads() {
         projectDescription: lead.projectDescription ?? '', estimatedBudgetKes: lead.estimatedBudgetKes,
         status: nextStatus, priority: lead.priority, nextFollowUpAt: lead.nextFollowUpAt, notes: lead.notes ?? '',
       });
-      setSuccess(`Lead moved to ${nextStatus}.`); await load();
-    } catch (requestError) { setError(getErrorMessage(requestError)); }
+      if (await load()) setSuccess(`Lead moved to ${nextStatus}.`);
+    } catch (requestError) { setSuccess(''); setError(getErrorMessage(requestError)); }
   };
 
   const convertLead = async (lead: Lead) => {
     if (!window.confirm(`Convert ${lead.fullName} to a customer?`)) return;
     try {
       await api.post(`/leads/${lead._id}/convert`, { createCustomer: true });
-      setSuccess('Lead converted to customer.'); setDetail(null); await load();
-    } catch (requestError) { setError(getErrorMessage(requestError)); }
+      setDetail(null); if (await load()) setSuccess('Lead converted to customer.');
+    } catch (requestError) { setSuccess(''); setError(getErrorMessage(requestError)); }
   };
 
   const formatKes = (value?: number) => value === undefined ? '-' : new Intl.NumberFormat('en-KE', { style: 'currency', currency: 'KES', maximumFractionDigits: 0 }).format(value);
@@ -110,9 +121,9 @@ export function Leads() {
     <section className="panel">
       <div className="toolbar lead-toolbar">
         <label className="search-field"><Search size={17} /><input value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void load(); }} placeholder="Search leads" /></label>
-        <select value={status} onChange={(event) => { setStatus(event.target.value); void load(); }}><option value="">All stages</option>{stages.map((stage) => <option key={stage}>{stage}</option>)}</select>
-        <select value={source} onChange={(event) => { setSource(event.target.value); void load(); }}><option value="">All sources</option>{sources.map((item) => <option key={item}>{item}</option>)}</select>
-        <select value={priority} onChange={(event) => { setPriority(event.target.value); void load(); }}><option value="">All priorities</option>{priorities.map((item) => <option key={item}>{item}</option>)}</select>
+        <select value={status} onChange={(event) => { const value = event.target.value; setStatus(value); void load({ status: value }); }}><option value="">All stages</option>{stages.map((stage) => <option key={stage}>{stage}</option>)}</select>
+        <select value={source} onChange={(event) => { const value = event.target.value; setSource(value); void load({ source: value }); }}><option value="">All sources</option>{sources.map((item) => <option key={item}>{item}</option>)}</select>
+        <select value={priority} onChange={(event) => { const value = event.target.value; setPriority(value); void load({ priority: value }); }}><option value="">All priorities</option>{priorities.map((item) => <option key={item}>{item}</option>)}</select>
         <div className="view-toggle" aria-label="Lead view">
           <button className={view === 'board' ? 'active' : ''} onClick={() => setView('board')} aria-label="Pipeline board"><Columns3 size={16} /></button>
           <button className={view === 'list' ? 'active' : ''} onClick={() => setView('list')} aria-label="Lead list"><List size={16} /></button>

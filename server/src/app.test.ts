@@ -167,6 +167,8 @@ describe('PixForge CRM API foundation', () => {
   it('validates lead filters, sorting, and pagination', () => {
     expect(leadQuerySchema.parse({ status: 'Qualified', source: 'Email', priority: 'High', page: '2', limit: '10' }))
       .toMatchObject({ status: 'Qualified', source: 'Email', priority: 'High', page: 2, limit: 10, sortBy: 'createdAt', sortOrder: 'desc' });
+    expect(leadQuerySchema.parse({ search: '', status: '', source: '  ', priority: '', requestedService: '' }))
+      .toMatchObject({ search: undefined, status: undefined, source: undefined, priority: undefined, requestedService: undefined });
     expect(() => leadQuerySchema.parse({ page: '0' })).toThrow();
     expect(() => leadQuerySchema.parse({ limit: '101' })).toThrow();
     expect(() => leadQuerySchema.parse({ status: 'Pending' })).toThrow();

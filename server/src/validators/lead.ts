@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { LEAD_PRIORITIES, LEAD_SOURCES, LEAD_STATUSES } from '../models/Lead.js';
 
+const emptyQueryValue = (value: unknown) => typeof value === 'string' && value.trim() === '' ? undefined : value;
+
 const optionalEmailSchema = z.preprocess(
   (value) => typeof value === 'string' && value.trim() === '' ? undefined : value,
   z.string().trim().toLowerCase().email().max(254).optional(),
@@ -43,11 +45,11 @@ export const createLeadSchema = z.object(leadFields);
 export const updateLeadSchema = createLeadSchema.extend({ status: z.enum(LEAD_STATUSES) });
 
 export const leadQuerySchema = z.object({
-  search: z.string().trim().max(200).optional(),
-  status: z.enum(LEAD_STATUSES).optional(),
-  source: z.enum(LEAD_SOURCES).optional(),
-  priority: z.enum(LEAD_PRIORITIES).optional(),
-  requestedService: z.string().trim().max(120).optional(),
+  search: z.preprocess(emptyQueryValue, z.string().trim().max(200).optional()),
+  status: z.preprocess(emptyQueryValue, z.enum(LEAD_STATUSES).optional()),
+  source: z.preprocess(emptyQueryValue, z.enum(LEAD_SOURCES).optional()),
+  priority: z.preprocess(emptyQueryValue, z.enum(LEAD_PRIORITIES).optional()),
+  requestedService: z.preprocess(emptyQueryValue, z.string().trim().max(120).optional()),
   page: z.coerce.number().int().positive().default(1),
   limit: z.coerce.number().int().positive().max(100).default(20),
   sortBy: z.enum(['createdAt', 'nextFollowUpAt']).default('createdAt'),
