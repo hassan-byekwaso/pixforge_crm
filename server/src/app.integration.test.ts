@@ -410,6 +410,29 @@ integrationDescribe('MongoDB-backed Milestone 1 acceptance', () => {
     }).expect(201);
     await authenticatedSession.put(`/api/quotations/${quotation.body.data._id}`).send({ status: 'Sent' }).expect(200);
     await authenticatedSession.put(`/api/quotations/${quotation.body.data._id}`).send({ status: 'Accepted' }).expect(200);
+    const acceptedQuotation = await authenticatedSession.get(`/api/quotations/${quotation.body.data._id}`).expect(200);
+    expect(acceptedQuotation.body.data.history.map((item: { action: string }) => item.action)).toEqual(['created', 'status.Sent', 'status.Accepted']);
+    await authenticatedSession.put(`/api/quotations/${quotation.body.data._id}`).send({ status: 'Rejected' }).expect(409);
+    await authenticatedSession.put(`/api/quotations/${quotation.body.data._id}`).send({ serviceDescription: 'Changed accepted quote' }).expect(409);
+    await authenticatedSession.delete(`/api/quotations/${quotation.body.data._id}`).expect(409);
+
+    const draftQuotation = await authenticatedSession.post('/api/quotations').send({
+      customer: customerId, expiryDate: new Date(Date.now() + 604_800_000).toISOString(),
+      serviceDescription: 'Draft quotation for edit test',
+      lineItems: [{ description: 'Initial line', quantity: 1, unitPrice: 100, discount: 0 }],
+    }).expect(201);
+    const updatedDraft = await authenticatedSession.put(`/api/quotations/${draftQuotation.body.data._id}`).send({
+      serviceDescription: 'Updated draft quotation',
+      lineItems: [{ description: 'Updated line', quantity: 2, unitPrice: 150, discount: 10 }],
+      taxEnabled: true, taxRate: 16,
+    }).expect(200);
+    expect(updatedDraft.body.data).toMatchObject({
+      serviceDescription: 'Updated draft quotation', subtotal: 270, taxAmount: 43.2, total: 313.2,
+    });
+    expect(updatedDraft.body.data.history.map((item: { action: string }) => item.action)).toEqual(['created', 'updated']);
+    await authenticatedSession.delete(`/api/quotations/${draftQuotation.body.data._id}`).expect(200);
+    await authenticatedSession.get(`/api/quotations/${draftQuotation.body.data._id}`).expect(404);
+    expect(await ActivityLog.exists({ action: 'quotation.deleted', entityId: new mongoose.Types.ObjectId(draftQuotation.body.data._id) })).toBeTruthy();
 
     const csvCustomer = await authenticatedSession.post('/api/customers').send({
       fullName: 'CSV Cafe Acceptance', companyName: 'Café Studio', country: 'Kenya',
