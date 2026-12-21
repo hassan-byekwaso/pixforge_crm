@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { FOLLOW_UP_STATUSES, FOLLOW_UP_TARGET_TYPES } from '../models/FollowUp.js';
 
 const objectIdSchema = z.string().regex(/^[a-f\d]{24}$/i, 'Invalid ID');
+const emptyQueryValue = (value: unknown) => typeof value === 'string' && value.trim() === '' ? undefined : value;
 
 const dueAtSchema = z.preprocess(
   (value) => typeof value === 'string' && value.trim() === '' ? undefined : value,
@@ -37,14 +38,14 @@ export const cancelFollowUpSchema = z.object({
 });
 
 export const followUpQuerySchema = z.object({
-  search: z.string().trim().max(200).optional(),
-  status: z.enum(FOLLOW_UP_STATUSES).optional(),
-  effectiveStatus: z.enum(['Pending', 'Completed', 'Cancelled', 'Overdue', 'Today', 'Upcoming']).optional(),
-  targetType: z.enum(FOLLOW_UP_TARGET_TYPES).optional(),
-  targetId: objectIdSchema.optional(),
-  assignedPerson: objectIdSchema.optional(),
-  dateFrom: z.string().datetime({ offset: true }).optional().or(z.coerce.date().transform((value) => value.toISOString())).optional(),
-  dateTo: z.string().datetime({ offset: true }).optional().or(z.coerce.date().transform((value) => value.toISOString())).optional(),
+  search: z.preprocess(emptyQueryValue, z.string().trim().max(200).optional()),
+  status: z.preprocess(emptyQueryValue, z.enum(FOLLOW_UP_STATUSES).optional()),
+  effectiveStatus: z.preprocess(emptyQueryValue, z.enum(['Pending', 'Completed', 'Cancelled', 'Overdue', 'Today', 'Upcoming']).optional()),
+  targetType: z.preprocess(emptyQueryValue, z.enum(FOLLOW_UP_TARGET_TYPES).optional()),
+  targetId: z.preprocess(emptyQueryValue, objectIdSchema.optional()),
+  assignedPerson: z.preprocess(emptyQueryValue, objectIdSchema.optional()),
+  dateFrom: z.preprocess(emptyQueryValue, z.string().datetime({ offset: true }).optional().or(z.coerce.date().transform((value) => value.toISOString()).optional())),
+  dateTo: z.preprocess(emptyQueryValue, z.string().datetime({ offset: true }).optional().or(z.coerce.date().transform((value) => value.toISOString()).optional())),
   page: z.coerce.number().int().positive().default(1),
   limit: z.coerce.number().int().positive().max(100).default(20),
   sortBy: z.enum(['dueAt', 'createdAt', 'updatedAt']).default('dueAt'),

@@ -264,6 +264,10 @@ integrationDescribe('MongoDB-backed Milestone 1 acceptance', () => {
     const search = await authenticatedSession.get('/api/follow-ups').query({ search: 'OverdueAlphaUnique' }).expect(200);
     expect(search.body.meta.total).toBe(1);
     expect(search.body.data[0]._id).toBe(overdue.body.data._id);
+    const emptyFilters = await authenticatedSession.get('/api/follow-ups').query({
+      search: '', status: '', effectiveStatus: '', targetType: '', targetId: '', assignedPerson: '', dateFrom: '', dateTo: '', limit: 100,
+    }).expect(200);
+    expect(emptyFilters.body.meta.total).toBe(3);
 
     const overdueList = await authenticatedSession.get('/api/follow-ups').query({ effectiveStatus: 'Overdue' }).expect(200);
     expect(overdueList.body.data.some((item: { _id: string }) => item._id === overdue.body.data._id)).toBe(true);

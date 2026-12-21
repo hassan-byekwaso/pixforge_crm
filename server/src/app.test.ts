@@ -88,6 +88,8 @@ describe('PixForge CRM API foundation', () => {
     expect(() => createFollowUpSchema.parse({ targetType: 'Lead', targetId: 'bad', subject: '', dueAt: 'bad', assignedPerson: id })).toThrow();
     expect(() => rescheduleFollowUpSchema.parse({ dueAt: 'bad' })).toThrow();
     expect(() => followUpQuerySchema.parse({ effectiveStatus: 'Archived' })).toThrow();
+    expect(followUpQuerySchema.parse({ search: '', status: '', effectiveStatus: '', targetType: '', targetId: '', assignedPerson: '', dateFrom: '', dateTo: '' }))
+      .toMatchObject({ search: undefined, status: undefined, effectiveStatus: undefined, targetType: undefined, targetId: undefined, assignedPerson: undefined, dateFrom: undefined, dateTo: undefined });
 
     const now = new Date('2026-12-21T09:30:00.000Z');
     const bounds = nairobiTodayBounds(now);

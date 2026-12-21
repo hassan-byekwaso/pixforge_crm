@@ -9,6 +9,7 @@ interface FollowUp {
 }
 
 interface TargetOption { _id: string; fullName: string }
+type FollowUpAction = { type: 'complete' | 'reschedule'; item: FollowUp };
 
 const emptyForm = { targetType: 'Lead' as 'Lead' | 'Customer', targetId: '', subject: '', description: '', dueAt: '', assignedPerson: '' };
 
@@ -22,16 +23,25 @@ export function FollowUps() {
   const [success, setSuccess] = useState('');
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<FollowUp | null>(null);
+  const [actionDialog, setActionDialog] = useState<FollowUpAction | null>(null);
+  const [actionValue, setActionValue] = useState('');
   const [form, setForm] = useState(emptyForm);
   const [targets, setTargets] = useState<TargetOption[]>([]);
   const [people, setPeople] = useState<TargetOption[]>([]);
 
-  const load = async () => {
-    setLoading(true); setError('');
+  const load = async (overrides: Partial<{ search: string; effectiveStatus: string; targetType: string }> = {}) => {
+    const filters = { search, effectiveStatus, targetType, ...overrides };
+    setLoading(true); setError(''); setSuccess('');
     try {
-      const response = await api.get<ApiResult<FollowUp[]>>('/follow-ups', { params: { search, effectiveStatus, targetType, limit: 100 } });
+      const response = await api.get<ApiResult<FollowUp[]>>('/follow-ups', { params: {
+        search: filters.search.trim() || undefined,
+        effectiveStatus: filters.effectiveStatus || undefined,
+        targetType: filters.targetType || undefined,
+        limit: 100,
+      } });
       setItems(response.data.data);
-    } catch (requestError) { setError(getErrorMessage(requestError)); }
+      return true;
+    } catch (requestError) { setError(getErrorMessage(requestError)); return false; }
     finally { setLoading(false); }
   };
 
@@ -69,35 +79,44 @@ export function FollowUps() {
   };
 
   const submitFollowUp = async (event: FormEvent) => {
-    event.preventDefault(); setError('');
+    event.preventDefault(); setError(''); setSuccess('');
     try {
       if (editing) {
         await api.put(`/follow-ups/${editing._id}`, { subject: form.subject, description: form.description, assignedPerson: form.assignedPerson });
       } else {
         await api.post('/follow-ups', { ...form, dueAt: new Date(form.dueAt).toISOString() });
       }
-      setDialogOpen(false); setSuccess(editing ? 'Follow-up updated.' : 'Follow-up scheduled.'); await load();
-    } catch (requestError) { setError(getErrorMessage(requestError)); }
+      setDialogOpen(false);
+      if (await load()) setSuccess(editing ? 'Follow-up updated.' : 'Follow-up scheduled.');
+    } catch (requestError) { setSuccess(''); setError(getErrorMessage(requestError)); }
   };
 
-  const reschedule = async (item: FollowUp) => {
-    const value = window.prompt('New date and time (YYYY-MM-DD HH:mm)', item.dueAt.slice(0, 16).replace('T', ' '));
-    if (!value) return;
-    const iso = new Date(value.replace(' ', 'T')).toISOString();
-    try { await api.post(`/follow-ups/${item._id}/reschedule`, { dueAt: iso }); setSuccess('Follow-up rescheduled.'); await load(); }
-    catch (requestError) { setError(getErrorMessage(requestError)); }
+  const openActionDialog = (type: FollowUpAction['type'], item: FollowUp) => {
+    setError(''); setSuccess('');
+    setActionValue(type === 'reschedule' ? item.dueAt.slice(0, 16) : item.completionNotes ?? '');
+    setActionDialog({ type, item });
   };
 
-  const complete = async (item: FollowUp) => {
-    const notes = window.prompt('Completion notes (optional)', item.completionNotes ?? '') ?? '';
-    try { await api.post(`/follow-ups/${item._id}/complete`, { completionNotes: notes }); setSuccess('Follow-up completed.'); await load(); }
-    catch (requestError) { setError(getErrorMessage(requestError)); }
+  const submitAction = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!actionDialog) return;
+    setError(''); setSuccess('');
+    try {
+      if (actionDialog.type === 'reschedule') {
+        await api.post(`/follow-ups/${actionDialog.item._id}/reschedule`, { dueAt: new Date(actionValue).toISOString() });
+      } else {
+        await api.post(`/follow-ups/${actionDialog.item._id}/complete`, { completionNotes: actionValue });
+      }
+      setActionDialog(null);
+      if (await load()) setSuccess(actionDialog.type === 'reschedule' ? 'Follow-up rescheduled.' : 'Follow-up completed.');
+    } catch (requestError) { setSuccess(''); setError(getErrorMessage(requestError)); }
   };
 
   const cancel = async (item: FollowUp) => {
     if (!window.confirm(`Cancel follow-up “${item.subject}”?`)) return;
-    try { await api.post(`/follow-ups/${item._id}/cancel`, {}); setSuccess('Follow-up cancelled.'); await load(); }
-    catch (requestError) { setError(getErrorMessage(requestError)); }
+    setError(''); setSuccess('');
+    try { await api.post(`/follow-ups/${item._id}/cancel`, {}); if (await load()) setSuccess('Follow-up cancelled.'); }
+    catch (requestError) { setSuccess(''); setError(getErrorMessage(requestError)); }
   };
 
   const formatDate = (value: string) => new Intl.DateTimeFormat('en-KE', { timeZone: 'Africa/Nairobi', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
@@ -108,12 +127,12 @@ export function FollowUps() {
     <section className="panel">
       <div className="toolbar">
         <label className="search-field"><Search size={17} /><input value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void load(); }} placeholder="Search follow-ups" /></label>
-        <select value={effectiveStatus} onChange={(event) => { setEffectiveStatus(event.target.value); void load(); }}><option value="">All views</option><option>Overdue</option><option>Today</option><option>Upcoming</option><option>Completed</option><option>Cancelled</option></select>
-        <select value={targetType} onChange={(event) => { setTargetType(event.target.value); void load(); }}><option value="">All targets</option><option>Lead</option><option>Customer</option></select>
+        <select value={effectiveStatus} onChange={(event) => { const value = event.target.value; setEffectiveStatus(value); void load({ effectiveStatus: value }); }}><option value="">All views</option><option>Overdue</option><option>Today</option><option>Upcoming</option><option>Completed</option><option>Cancelled</option></select>
+        <select value={targetType} onChange={(event) => { const value = event.target.value; setTargetType(value); void load({ targetType: value }); }}><option value="">All targets</option><option>Lead</option><option>Customer</option></select>
       </div>
       {loading ? <div className="loading-state">Loading follow-ups...</div> : items.length === 0 ? <div className="empty-state">No follow-ups match this view.</div> :
         <div className="followup-list">{items.map((item) => <article className="followup-row" key={item._id}><div className="followup-icon"><CalendarClock size={18} /></div><div className="followup-copy"><strong>{item.subject}</strong><span>{item.targetType} follow-up · {formatDate(item.dueAt)}</span>{item.description && <small>{item.description}</small>}</div><span className={`status ${item.effectiveStatus.toLowerCase()}`}>{item.effectiveStatus}</span><div className="row-actions">
-          {item.status === 'Pending' && <><button className="icon-button" onClick={() => openEdit(item)} aria-label={`Edit ${item.subject}`}><Pencil size={16} /></button><button className="icon-button" onClick={() => void reschedule(item)} aria-label={`Reschedule ${item.subject}`}><RotateCcw size={16} /></button><button className="icon-button" onClick={() => void complete(item)} aria-label={`Complete ${item.subject}`}><Check size={16} /></button><button className="icon-button danger" onClick={() => void cancel(item)} aria-label={`Cancel ${item.subject}`}><Ban size={16} /></button></>}
+          {item.status === 'Pending' && <><button className="icon-button" onClick={() => openEdit(item)} aria-label={`Edit ${item.subject}`}><Pencil size={16} /></button><button className="icon-button" onClick={() => openActionDialog('reschedule', item)} aria-label={`Reschedule ${item.subject}`}><RotateCcw size={16} /></button><button className="icon-button" onClick={() => openActionDialog('complete', item)} aria-label={`Complete ${item.subject}`}><Check size={16} /></button><button className="icon-button danger" onClick={() => void cancel(item)} aria-label={`Cancel ${item.subject}`}><Ban size={16} /></button></>}
         </div></article>)}</div>}
     </section>
 
@@ -122,6 +141,10 @@ export function FollowUps() {
       <label className="full-width">Subject<input value={form.subject} onChange={(event) => setForm({ ...form, subject: event.target.value })} required /></label><label className="full-width">Description<textarea rows={3} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} /></label>
       {!editing && <label>Date and time<input type="datetime-local" value={form.dueAt} onChange={(event) => setForm({ ...form, dueAt: event.target.value })} required /></label>}<label>{editing ? 'Assigned person' : 'Assigned person'}<select value={form.assignedPerson} onChange={(event) => setForm({ ...form, assignedPerson: event.target.value })} required>{people.map((person) => <option key={person._id} value={person._id}>{person.fullName}</option>)}</select></label>
       <div className="modal-actions full-width"><button type="button" className="button secondary" onClick={() => setDialogOpen(false)}>Cancel</button><button type="submit" className="button primary">{editing ? 'Save changes' : 'Schedule follow-up'}</button></div>
+    </form></section></div>}
+    {actionDialog && <div className="modal-backdrop" role="presentation"><section className="modal" role="dialog" aria-modal="true" aria-labelledby="followup-action-title"><div className="modal-header"><h2 id="followup-action-title">{actionDialog.type === 'reschedule' ? 'Reschedule follow-up' : 'Complete follow-up'}</h2><button className="icon-button" onClick={() => setActionDialog(null)} aria-label="Close"><X size={18} /></button></div><form className="form-grid" onSubmit={submitAction}>
+      {actionDialog.type === 'reschedule' ? <label className="full-width">New date and time<input type="datetime-local" value={actionValue} onChange={(event) => setActionValue(event.target.value)} required /></label> : <label className="full-width">Completion notes<textarea rows={4} value={actionValue} onChange={(event) => setActionValue(event.target.value)} /></label>}
+      <div className="modal-actions full-width"><button type="button" className="button secondary" onClick={() => setActionDialog(null)}>Cancel</button><button type="submit" className="button primary">{actionDialog.type === 'reschedule' ? 'Reschedule follow-up' : 'Complete follow-up'}</button></div>
     </form></section></div>}
   </>;
 }
