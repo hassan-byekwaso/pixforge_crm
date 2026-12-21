@@ -16,6 +16,7 @@ import { inboxRoutes } from './routes/inboxRoutes.js';
 import { aiRoutes } from './routes/aiRoutes.js';
 import { integrationRoutes } from './routes/integrationRoutes.js';
 import { notificationRoutes } from './routes/notificationRoutes.js';
+import { reportRoutes } from './routes/reportRoutes.js';
 import { settingsRoutes } from './routes/settingsRoutes.js';
 import { errorHandler } from './middleware/errorHandler.js';
 
@@ -43,6 +44,7 @@ app.use('/api/inbox', inboxRoutes);
 app.use('/api/ai', aiRoutes);
 app.use('/api/integrations', integrationRoutes);
 app.use('/api/notifications', notificationRoutes);
+app.use('/api/reports', reportRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use((_req, res) => {
   res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Route not found' } });
