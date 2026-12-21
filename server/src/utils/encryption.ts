@@ -1,0 +1,6 @@
+import{createCipheriv,createDecipheriv,randomBytes,scryptSync,timingSafeEqual,createHmac}from'node:crypto';
+const keyFor=()=>{const key=process.env.INTEGRATION_ENCRYPTION_KEY;if(!key||key.length<32)return null;return scryptSync(key,'pixforge-integration-v1',32)};
+export function encryptSecret(value:string){const key=keyFor();if(!key)return null;const iv=randomBytes(12);const cipher=createCipheriv('aes-256-gcm',key,iv);const encrypted=Buffer.concat([cipher.update(value,'utf8'),cipher.final()]);const tag=cipher.getAuthTag();return `${iv.toString('hex')}:${tag.toString('hex')}:${encrypted.toString('hex')}`}
+export function decryptSecret(value:string){const key=keyFor();if(!key)return null;const[ivHex,tagHex,encryptedHex]=value.split(':');if(!ivHex||!tagHex||!encryptedHex)return null;try{const decipher=createDecipheriv('aes-256-gcm',key,Buffer.from(ivHex,'hex'));decipher.setAuthTag(Buffer.from(tagHex,'hex'));return Buffer.concat([decipher.update(Buffer.from(encryptedHex,'hex')),decipher.final()]).toString('utf8')}catch{return null}}
+export function hmacSha256(secret:string,payload:string){return createHmac('sha256',secret).update(payload).digest('hex')}
+export function hmacEqualHex(expected:string,received:string){try{return timingSafeEqual(Buffer.from(expected,'hex'),Buffer.from(received,'hex'))}catch{return false}}
