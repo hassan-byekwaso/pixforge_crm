@@ -1,0 +1,7 @@
+import mongoose,{Document,Schema} from 'mongoose';
+export const TASK_STATUSES=['To Do','In Progress','Review','Completed','Cancelled'] as const;
+export const TASK_PRIORITIES=['Low','Medium','High'] as const;
+export interface TaskDocument extends Document{title:string;description?:string;customer?:mongoose.Types.ObjectId;lead?:mongoose.Types.ObjectId;project?:mongoose.Types.ObjectId;assignedPerson?:mongoose.Types.ObjectId;priority:typeof TASK_PRIORITIES[number];status:typeof TASK_STATUSES[number];dueAt?:Date;completionDate?:Date;notes?:string;history:Array<{action:string;at:Date;actor:mongoose.Types.ObjectId}>}
+const task=new Schema<TaskDocument>({title:{type:String,required:true,trim:true,maxlength:160},description:{type:String,trim:true,maxlength:5000},customer:{type:Schema.Types.ObjectId,ref:'Customer'},lead:{type:Schema.Types.ObjectId,ref:'Lead'},project:{type:Schema.Types.ObjectId,ref:'Project'},assignedPerson:{type:Schema.Types.ObjectId,ref:'User'},priority:{type:String,enum:TASK_PRIORITIES,default:'Medium',required:true},status:{type:String,enum:TASK_STATUSES,default:'To Do',required:true},dueAt:Date,completionDate:Date,notes:{type:String,trim:true,maxlength:5000},history:{type:[{action:{type:String,required:true},at:{type:Date,default:Date.now},actor:{type:Schema.Types.ObjectId,ref:'User',required:true}}],default:[]}},{timestamps:true});
+task.index({status:1,priority:1,dueAt:1});task.index({assignedPerson:1,status:1,dueAt:1});task.index({title:'text',description:'text'});
+export const Task=mongoose.model<TaskDocument>('Task',task);
