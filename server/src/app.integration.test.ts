@@ -9,6 +9,13 @@ import { BusinessSettings } from './models/BusinessSettings.js';
 import { Customer } from './models/Customer.js';
 import { FollowUp } from './models/FollowUp.js';
 import { Lead } from './models/Lead.js';
+import { Project } from './models/Project.js';
+import { Task } from './models/Task.js';
+import { Quotation } from './models/Quotation.js';
+import { Conversation, Message } from './models/Conversation.js';
+import { AiDraft } from './models/AiDraft.js';
+import { Job } from './models/Job.js';
+import { Notification } from './models/Notification.js';
 import { User } from './models/User.js';
 
 const acceptanceDatabasePattern = /^pixforge_accept_[a-f0-9]{22}$/;
@@ -27,7 +34,7 @@ integrationDescribe('MongoDB-backed Milestone 1 acceptance', () => {
 
     await connectDatabase();
     expect(mongoose.connection.name).toBe(databaseName);
-    await Promise.all([ActivityLog.init(), BusinessSettings.init(), Customer.init(), FollowUp.init(), Lead.init(), User.init()]);
+    await Promise.all([ActivityLog.init(), BusinessSettings.init(), Customer.init(), FollowUp.init(), Lead.init(), Project.init(), Task.init(), Quotation.init(), Conversation.init(), Message.init(), AiDraft.init(), Job.init(), Notification.init(), User.init()]);
     expect(await User.countDocuments({ role: 'administrator' })).toBe(1);
   });
 
@@ -353,4 +360,73 @@ integrationDescribe('MongoDB-backed Milestone 1 acceptance', () => {
     await authenticatedSession.post(`/api/leads/${new mongoose.Types.ObjectId()}/convert`).send({ createCustomer: true }).expect(404);
     await authenticatedSession.post(`/api/leads/${leadForCreate.body.data._id}/convert`).send({}).expect(400);
   }, 30_000);
+
+  it('runs a complete cross-module production-readiness workflow', async () => {
+    await authenticatedSession.post('/api/auth/login').send({ email: adminEmail, password: adminPassword }).expect(200);
+    const administrator = await authenticatedSession.get('/api/auth/me').expect(200);
+    const assignedPerson = administrator.body.data.id as string;
+
+    const lead = await authenticatedSession.post('/api/leads').send({
+      fullName: 'Production Workflow Lead', email: 'workflow.lead@example.invalid', source: 'Referral',
+      requestedService: 'CRM implementation', estimatedBudgetKes: 750000, status: 'Won', priority: 'High',
+    }).expect(201);
+
+    const followUp = await authenticatedSession.post('/api/follow-ups').send({
+      targetType: 'Lead', targetId: lead.body.data._id, subject: 'Workflow kickoff',
+      dueAt: new Date(Date.now() + 86_400_000).toISOString(), assignedPerson,
+    }).expect(201);
+    await authenticatedSession.post(`/api/follow-ups/${followUp.body.data._id}/complete`).send({ completionNotes: 'Kickoff confirmed' }).expect(200);
+
+    const conversion = await authenticatedSession.post(`/api/leads/${lead.body.data._id}/convert`).send({ createCustomer: true }).expect(201);
+    const customerId = conversion.body.data.customer._id as string;
+
+    const project = await authenticatedSession.post('/api/projects').send({
+      projectName: 'Production Workflow Project', customer: customerId, serviceCategory: 'CRM implementation',
+      status: 'In Progress', priority: 'High', progress: 25,
+    }).expect(201);
+
+    const task = await authenticatedSession.post('/api/tasks').send({
+      title: 'Configure implementation', customer: customerId, lead: lead.body.data._id,
+      project: project.body.data._id, assignedPerson, priority: 'High', status: 'To Do',
+      dueAt: new Date(Date.now() + 172_800_000).toISOString(),
+    }).expect(201);
+    await authenticatedSession.put(`/api/tasks/${task.body.data._id}`).send({ status: 'Completed' }).expect(200);
+
+    const quotation = await authenticatedSession.post('/api/quotations').send({
+      customer: customerId, lead: lead.body.data._id, project: project.body.data._id,
+      expiryDate: new Date(Date.now() + 604_800_000).toISOString(), serviceDescription: 'CRM implementation services',
+      lineItems: [{ description: 'Implementation', quantity: 1, unitPrice: 750000, discount: 0 }],
+      taxEnabled: true, taxRate: 16,
+    }).expect(201);
+    await authenticatedSession.put(`/api/quotations/${quotation.body.data._id}`).send({ status: 'Sent' }).expect(200);
+    await authenticatedSession.put(`/api/quotations/${quotation.body.data._id}`).send({ status: 'Accepted' }).expect(200);
+
+    const conversation = await authenticatedSession.post('/api/inbox/conversations').send({
+      channel: 'Website', subject: 'CRM implementation enquiry', customer: customerId,
+      assignedPerson,
+    }).expect(201);
+    await authenticatedSession.post(`/api/inbox/conversations/${conversation.body.data._id}/messages`).send({
+      text: 'Please send implementation details.', idempotencyKey: `workflow-${conversation.body.data._id}`,
+    }).expect(201);
+
+    const aiDraft = await authenticatedSession.post('/api/ai/generate').send({
+      conversation: conversation.body.data._id,
+      text: 'Client requested implementation scope and KES pricing information.', kind: 'reply',
+    }).expect(201);
+    await authenticatedSession.post(`/api/ai/drafts/${aiDraft.body.data._id}/approve`).expect(200);
+
+    await authenticatedSession.post('/api/jobs/schedule').send({
+      type: 'notification', dedupeKey: `workflow-notification-${conversation.body.data._id}`,
+      runAt: new Date(Date.now() - 1000).toISOString(), recipient: assignedPerson,
+      payload: { recipient: assignedPerson, title: 'Workflow complete', message: 'Cross-module workflow notification' },
+    }).expect(201);
+    await authenticatedSession.post('/api/jobs/process').expect(200);
+
+    const reports = await authenticatedSession.get('/api/reports/summary').expect(200);
+    expect(reports.body.data.customers).toBeGreaterThanOrEqual(1);
+    expect(reports.body.data.leads).toBeGreaterThanOrEqual(1);
+    expect(reports.body.data.projects).toBeGreaterThanOrEqual(1);
+    expect(reports.body.data.tasks).toBeGreaterThanOrEqual(1);
+    expect(reports.body.data.quotations).toBeGreaterThanOrEqual(1);
+  }, 60_000);
 });

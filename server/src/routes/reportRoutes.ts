@@ -4,7 +4,7 @@ function csvCell(value:unknown){let text=String(value??'');if(/^[=+\-@]/.test(te
 reportRoutes.use(requireAuth);
 reportRoutes.get('/summary',async(req,res)=>{
  const dateFilter:Record<string,unknown>={};
- if(typeof req.query.dateFrom==='string')dateFilter.$gte=new Date(req.query.dateFrom); 
+ if(typeof req.query.dateFrom==='string')dateFilter.$gte=new Date(req.query.dateFrom);
  if(typeof req.query.dateTo==='string')dateFilter.$lte=new Date(req.query.dateTo);
  const createdAt=Object.keys(dateFilter).length?{createdAt:dateFilter}:{};
  const[customers,leads,followUps,projects,tasks,quotations]=await Promise.all([Customer.countDocuments(createdAt),Lead.countDocuments(createdAt),FollowUp.countDocuments(createdAt),Project.countDocuments({...createdAt,archived:false}),Task.countDocuments(createdAt),Quotation.countDocuments(createdAt)]);
