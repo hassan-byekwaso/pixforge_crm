@@ -7,6 +7,7 @@ import { env } from './config/env.js';
 import { ActivityLog } from './models/ActivityLog.js';
 import { BusinessSettings } from './models/BusinessSettings.js';
 import { Customer } from './models/Customer.js';
+import { Lead } from './models/Lead.js';
 import { User } from './models/User.js';
 
 const acceptanceDatabasePattern = /^pixforge_accept_[a-f0-9]{22}$/;
@@ -25,7 +26,7 @@ integrationDescribe('MongoDB-backed Milestone 1 acceptance', () => {
 
     await connectDatabase();
     expect(mongoose.connection.name).toBe(databaseName);
-    await Promise.all([ActivityLog.init(), BusinessSettings.init(), Customer.init(), User.init()]);
+    await Promise.all([ActivityLog.init(), BusinessSettings.init(), Customer.init(), Lead.init(), User.init()]);
     expect(await User.countDocuments({ role: 'administrator' })).toBe(1);
   });
 
@@ -48,6 +49,11 @@ integrationDescribe('MongoDB-backed Milestone 1 acceptance', () => {
       request(app).get(`/api/customers/${customerId}`),
       request(app).put(`/api/customers/${customerId}`).send({ fullName: 'Private' }),
       request(app).delete(`/api/customers/${customerId}`),
+      request(app).get('/api/leads'),
+      request(app).post('/api/leads').send({ fullName: 'Private' }),
+      request(app).get(`/api/leads/${customerId}`),
+      request(app).put(`/api/leads/${customerId}`).send({ fullName: 'Private' }),
+      request(app).delete(`/api/leads/${customerId}`),
       request(app).get('/api/settings'),
       request(app).put('/api/settings').send({ businessName: 'Private' }),
     ];
@@ -122,5 +128,80 @@ integrationDescribe('MongoDB-backed Milestone 1 acceptance', () => {
     await authenticatedSession.delete(`/api/customers/${customerId}`).expect(404);
     const emptyDashboard = await authenticatedSession.get('/api/dashboard').expect(200);
     expect(emptyDashboard.body.data).toMatchObject({ totalCustomers: 0, activeCustomers: 0, newCustomersThisMonth: 0 });
+  }, 30_000);
+
+  it('creates, searches, filters, sorts, paginates, updates and deletes leads with stage history', async () => {
+    await authenticatedSession.post('/api/auth/login').send({ email: adminEmail, password: adminPassword }).expect(200);
+
+    const now = Date.now();
+    const leadOneInput = {
+      fullName: 'Lead One', companyName: 'Northstar Studio', email: 'lead.one@example.invalid', phone: '+254 712 345 678',
+      location: 'Nairobi', source: 'Referral', requestedService: 'Web design', projectDescription: 'Brand identity and website refresh',
+      estimatedBudgetKes: 250000, status: 'New', priority: 'High', nextFollowUpAt: new Date(now + 86_400_000).toISOString(),
+    };
+    const leadTwoInput = {
+      fullName: 'Lead Two', email: 'lead.two@example.invalid', source: 'Website', requestedService: 'Search optimization',
+      projectDescription: 'Improve organic search ranking', estimatedBudgetKes: 0, status: 'Contacted', priority: 'Low',
+      nextFollowUpAt: new Date(now + 172_800_000).toISOString(),
+    };
+    const leadThreeInput = {
+      fullName: 'Lead Three', phone: '+254 700 123 456', source: 'Referral', requestedService: 'Web design',
+      projectDescription: 'Portfolio redesign', estimatedBudgetKes: 400000, status: 'New', priority: 'High',
+      nextFollowUpAt: new Date(now + 259_200_000).toISOString(),
+    };
+
+    await authenticatedSession.post('/api/leads').send({ ...leadOneInput, email: 'invalid' }).expect(400);
+    await authenticatedSession.post('/api/leads').send({ ...leadOneInput, estimatedBudgetKes: -1 }).expect(400);
+    await authenticatedSession.post('/api/leads').send({ ...leadOneInput, source: 'Search engine' }).expect(400);
+
+    const createdOne = await authenticatedSession.post('/api/leads').send(leadOneInput).expect(201);
+    const createdTwo = await authenticatedSession.post('/api/leads').send(leadTwoInput).expect(201);
+    const createdThree = await authenticatedSession.post('/api/leads').send(leadThreeInput).expect(201);
+    const leadOneId = createdOne.body.data._id as string;
+    const leadTwoId = createdTwo.body.data._id as string;
+    const leadThreeId = createdThree.body.data._id as string;
+    expect(createdOne.body.data).toMatchObject({ fullName: 'Lead One', estimatedBudgetKes: 250000, status: 'New', priority: 'High' });
+    expect(createdOne.body.data.stageHistory).toEqual([]);
+
+    const fetched = await authenticatedSession.get(`/api/leads/${leadOneId}`).expect(200);
+    expect(fetched.body.data._id).toBe(leadOneId);
+    await authenticatedSession.get('/api/leads/not-an-object-id').expect(400);
+    await authenticatedSession.get(`/api/leads/${new mongoose.Types.ObjectId()}`).expect(404);
+
+    const search = await authenticatedSession.get('/api/leads').query({ search: 'brand identity' }).expect(200);
+    expect(search.body.meta.total).toBe(1);
+    expect(search.body.data[0]._id).toBe(leadOneId);
+
+    const filtered = await authenticatedSession.get('/api/leads').query({
+      status: 'New', source: 'Referral', priority: 'High', requestedService: 'Web design',
+    }).expect(200);
+    expect(filtered.body.meta.total).toBe(2);
+
+    const firstPage = await authenticatedSession.get('/api/leads').query({ page: 1, limit: 1, sortBy: 'createdAt', sortOrder: 'asc' }).expect(200);
+    expect(firstPage.body.meta).toMatchObject({ page: 1, limit: 1, total: 3, pages: 3 });
+    expect(firstPage.body.data).toHaveLength(1);
+    const followUpSort = await authenticatedSession.get('/api/leads').query({ sortBy: 'nextFollowUpAt', sortOrder: 'asc' }).expect(200);
+    expect(followUpSort.body.data[0]._id).toBe(leadOneId);
+    await authenticatedSession.get('/api/leads').query({ page: 0 }).expect(400);
+    await authenticatedSession.get('/api/leads').query({ priority: 'Urgent' }).expect(400);
+
+    await authenticatedSession.put(`/api/leads/${leadOneId}`).send({ ...leadOneInput, status: 'Won' }).expect(409);
+    const movedToContacted = await authenticatedSession.put(`/api/leads/${leadOneId}`)
+      .send({ ...leadOneInput, status: 'Contacted' }).expect(200);
+    expect(movedToContacted.body.data.stageHistory).toHaveLength(1);
+    expect(movedToContacted.body.data.stageHistory[0]).toMatchObject({ from: 'New', to: 'Contacted' });
+
+    const movedToQualified = await authenticatedSession.put(`/api/leads/${leadOneId}`)
+      .send({ ...leadOneInput, status: 'Qualified' }).expect(200);
+    expect(movedToQualified.body.data.stageHistory).toHaveLength(2);
+    await authenticatedSession.put(`/api/leads/${leadOneId}`)
+      .send({ ...leadOneInput, status: 'New' }).expect(409);
+    const unchangedStatus = await authenticatedSession.put(`/api/leads/${leadOneId}`)
+      .send({ ...leadOneInput, status: 'Qualified' }).expect(200);
+    expect(unchangedStatus.body.data.stageHistory).toHaveLength(2);
+
+    await authenticatedSession.delete(`/api/leads/${leadTwoId}`).expect(200);
+    await authenticatedSession.get(`/api/leads/${leadTwoId}`).expect(404);
+    await authenticatedSession.delete(`/api/leads/${leadThreeId}`).expect(200);
   }, 30_000);
 });
