@@ -56,6 +56,15 @@ export const leadQuerySchema = z.object({
 
 export const leadIdSchema = z.string().regex(/^[a-f\d]{24}$/i, 'Invalid lead ID');
 
+export const convertLeadSchema = z.object({
+  existingCustomerId: z.string().regex(/^[a-f\d]{24}$/i, 'Existing customer ID must be a valid ID').optional(),
+  createCustomer: z.boolean().optional().default(false),
+}).superRefine((value, context) => {
+  if (value.createCustomer && value.existingCustomerId) {
+    context.addIssue({ code: 'custom', message: 'Choose either createCustomer or existingCustomerId, not both', path: ['createCustomer'] });
+  }
+});
+
 export type CreateLeadInput = z.infer<typeof createLeadSchema>;
 export type UpdateLeadInput = z.infer<typeof updateLeadSchema>;
 export type LeadQuery = z.infer<typeof leadQuerySchema>;

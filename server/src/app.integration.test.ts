@@ -62,6 +62,7 @@ integrationDescribe('MongoDB-backed Milestone 1 acceptance', () => {
       request(app).get(`/api/leads/${customerId}`),
       request(app).put(`/api/leads/${customerId}`).send({ fullName: 'Private' }),
       request(app).delete(`/api/leads/${customerId}`),
+      request(app).post(`/api/leads/${customerId}/convert`).send({ createCustomer: true }),
       request(app).get('/api/settings'),
       request(app).put('/api/settings').send({ businessName: 'Private' }),
     ];
@@ -290,5 +291,66 @@ integrationDescribe('MongoDB-backed Milestone 1 acceptance', () => {
       targetType: 'Lead', status: 'Pending', page: 1, limit: 10,
     }).expect(200);
     expect(filtered.body.meta.limit).toBe(10);
+  }, 30_000);
+
+  it('converts won leads safely, detects duplicates, links customers and stays idempotent', async () => {
+    await authenticatedSession.post('/api/auth/login').send({ email: adminEmail, password: adminPassword }).expect(200);
+
+    const notWon = await authenticatedSession.post('/api/leads').send({
+      fullName: 'Not Won Lead', email: 'notwon.conversion@example.invalid', source: 'Website', requestedService: 'Branding',
+    }).expect(201);
+    await authenticatedSession.post(`/api/leads/${notWon.body.data._id}/convert`).send({ createCustomer: true }).expect(409);
+
+    const leadForCreate = await authenticatedSession.post('/api/leads').send({
+      fullName: 'Converted Create Lead', email: 'converted.create@example.invalid', phone: '+254711222333',
+      location: 'Nairobi', source: 'Referral', requestedService: 'Web development', projectDescription: 'Build a new website',
+      country: 'Kenya', status: 'Won', priority: 'High', estimatedBudgetKes: 500000,
+    }).expect(201);
+
+    const createResult = await authenticatedSession.post(`/api/leads/${leadForCreate.body.data._id}/convert`).send({ createCustomer: true }).expect(201);
+    expect(createResult.body.data).toMatchObject({ conversion: { idempotent: false, mode: 'Created customer' } });
+    expect(createResult.body.data.customer.email).toBe('converted.create@example.invalid');
+    const createdCustomerId = createResult.body.data.customer._id as string;
+
+    const repeat = await authenticatedSession.post(`/api/leads/${leadForCreate.body.data._id}/convert`).send({ createCustomer: true }).expect(200);
+    expect(repeat.body.data.conversion).toMatchObject({ idempotent: true, customerReference: createdCustomerId, mode: 'Created customer' });
+
+    const duplicateLead = await authenticatedSession.post('/api/leads').send({
+      fullName: 'Duplicate Match Lead', email: 'converted.create@example.invalid', source: 'Email', requestedService: 'SEO',
+      country: 'Kenya', status: 'Won', priority: 'Medium', projectDescription: '',
+    }).expect(201);
+    await authenticatedSession.post(`/api/leads/${duplicateLead.body.data._id}/convert`).send({ createCustomer: true }).expect(409);
+
+    const leadForLink = await authenticatedSession.post('/api/leads').send({
+      fullName: 'Linked Conversion Lead', email: 'linked.conversion@example.invalid', source: 'Direct Contact', requestedService: 'Hosting',
+      country: 'Kenya', status: 'Won', priority: 'Low', projectDescription: '',
+    }).expect(201);
+
+    const existingCustomer = await authenticatedSession.post('/api/customers').send({
+      fullName: 'Existing Converted Customer', email: 'existing.converted@example.invalid', country: 'Kenya',
+    }).expect(201);
+    const linked = await authenticatedSession.post(`/api/leads/${leadForLink.body.data._id}/convert`).send({
+      existingCustomerId: existingCustomer.body.data._id,
+    }).expect(201);
+    expect(linked.body.data.conversion).toMatchObject({ idempotent: false, mode: 'Linked customer' });
+    expect(linked.body.data.customer._id).toBe(existingCustomer.body.data._id);
+
+    await authenticatedSession.post(`/api/leads/${leadForLink.body.data._id}/convert`).send({
+      existingCustomerId: existingCustomer.body.data._id,
+    }).expect(200);
+
+    const concurrentLead = await authenticatedSession.post('/api/leads').send({
+      fullName: 'Concurrent Conversion Lead', email: 'concurrent.conversion@example.invalid', source: 'Referral', requestedService: 'Maintenance',
+      country: 'Kenya', status: 'Won', priority: 'Medium', projectDescription: '',
+    }).expect(201);
+
+    const concurrent = await Promise.all([
+      authenticatedSession.post(`/api/leads/${concurrentLead.body.data._id}/convert`).send({ createCustomer: true }),
+      authenticatedSession.post(`/api/leads/${concurrentLead.body.data._id}/convert`).send({ createCustomer: true }),
+    ]);
+    expect(concurrent.map((response) => response.status).sort()).toEqual([201, 409]);
+
+    await authenticatedSession.post(`/api/leads/${new mongoose.Types.ObjectId()}/convert`).send({ createCustomer: true }).expect(404);
+    await authenticatedSession.post(`/api/leads/${leadForCreate.body.data._id}/convert`).send({}).expect(400);
   }, 30_000);
 });

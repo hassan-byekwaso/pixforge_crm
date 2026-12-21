@@ -32,6 +32,12 @@ export interface LeadDocument extends Document {
   nextFollowUpAt?: Date;
   notes?: string;
   stageHistory: LeadStageChange[];
+  convertedToCustomer?: mongoose.Types.ObjectId;
+  convertedAt?: Date;
+  convertedBy?: mongoose.Types.ObjectId;
+  conversionMode?: 'Created customer' | 'Linked customer';
+  conversionLockId?: mongoose.Types.ObjectId;
+  conversionLockAt?: Date;
 }
 
 const stageChangeSchema = new Schema<LeadStageChange>({
@@ -58,6 +64,12 @@ const leadSchema = new Schema<LeadDocument>({
   nextFollowUpAt: { type: Date },
   notes: { type: String, trim: true, maxlength: 5000 },
   stageHistory: { type: [stageChangeSchema], default: [] },
+  convertedToCustomer: { type: Schema.Types.ObjectId, ref: 'Customer' },
+  convertedAt: { type: Date },
+  convertedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+  conversionMode: { type: String, enum: ['Created customer', 'Linked customer'] },
+  conversionLockId: { type: Schema.Types.ObjectId },
+  conversionLockAt: { type: Date },
 }, { timestamps: true });
 
 leadSchema.index({ fullName: 'text', companyName: 'text', email: 'text', phone: 'text', requestedService: 'text', projectDescription: 'text' });
@@ -66,5 +78,7 @@ leadSchema.index({ source: 1, createdAt: -1 });
 leadSchema.index({ requestedService: 1, createdAt: -1 });
 leadSchema.index({ nextFollowUpAt: 1, status: 1 });
 leadSchema.index({ assignedPerson: 1, status: 1 });
+leadSchema.index({ convertedToCustomer: 1 }, { sparse: true });
+leadSchema.index({ conversionLockId: 1 }, { sparse: true, unique: true });
 
 export const Lead = mongoose.model<LeadDocument>('Lead', leadSchema);

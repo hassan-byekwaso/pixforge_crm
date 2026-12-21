@@ -2,7 +2,7 @@ import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { app } from './app.js';
 import { customerSchema } from './validators/customer.js';
-import { createLeadSchema, leadQuerySchema, updateLeadSchema } from './validators/lead.js';
+import { convertLeadSchema, createLeadSchema, leadQuerySchema, updateLeadSchema } from './validators/lead.js';
 import { createFollowUpSchema, followUpQuerySchema, rescheduleFollowUpSchema } from './validators/followUp.js';
 import { effectiveStatus, nairobiTodayBounds } from './controllers/followUpController.js';
 import { FollowUp } from './models/FollowUp.js';
@@ -25,6 +25,19 @@ describe('PixForge CRM API foundation', () => {
     ]);
 
     expect(responses.map((response) => response.status)).toEqual([401, 401, 401, 401, 401]);
+  });
+
+  it('validates lead conversion targets', () => {
+    const id = '507f1f77bcf86cd799439011';
+    expect(convertLeadSchema.parse({ existingCustomerId: id }).existingCustomerId).toBe(id);
+    expect(convertLeadSchema.parse({ createCustomer: true }).createCustomer).toBe(true);
+    expect(() => convertLeadSchema.parse({ existingCustomerId: 'bad' })).toThrow();
+    expect(() => convertLeadSchema.parse({ createCustomer: true, existingCustomerId: id })).toThrow();
+  });
+
+  it('requires authentication for lead conversion', async () => {
+    const response = await request(app).post('/api/leads/507f1f77bcf86cd799439011/convert').send({ createCustomer: true });
+    expect(response.status).toBe(401);
   });
 
   it('requires authentication for every follow-up endpoint', async () => {
