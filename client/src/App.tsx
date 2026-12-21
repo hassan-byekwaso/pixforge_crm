@@ -9,6 +9,7 @@ import { Leads } from './pages/Leads';
 import { FollowUps } from './pages/FollowUps';
 import { Projects } from './pages/Projects';
 import { Tasks } from './pages/Tasks';
+import { Quotations } from './pages/Quotations';
 
 export function App() {
   const { user, loading } = useAuth();
@@ -24,6 +25,7 @@ export function App() {
         <Route path="/follow-ups" element={<FollowUps />} />
         <Route path="/projects" element={<Projects />} />
         <Route path="/tasks" element={<Tasks />} />
+        <Route path="/quotations" element={<Quotations />} />
         <Route path="/settings" element={<Settings />} />
       </Route>
       <Route path="*" element={<Navigate to={user ? '/' : '/login'} replace />} />

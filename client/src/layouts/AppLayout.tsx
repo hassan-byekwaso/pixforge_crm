@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
-import { LayoutDashboard, Users, UserRoundSearch, CalendarClock, BriefcaseBusiness, ListChecks, Settings as SettingsIcon, Menu, X, LogOut } from 'lucide-react';
+import { LayoutDashboard, Users, UserRoundSearch, CalendarClock, BriefcaseBusiness, ListChecks, ReceiptText, Settings as SettingsIcon, Menu, X, LogOut } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export function AppLayout() {
@@ -19,6 +19,7 @@ export function AppLayout() {
           <NavLink to="/follow-ups" onClick={() => setOpen(false)}><CalendarClock size={18} /><span>Follow-ups</span></NavLink>
           <NavLink to="/projects" onClick={() => setOpen(false)}><BriefcaseBusiness size={18} /><span>Projects</span></NavLink>
           <NavLink to="/tasks" onClick={() => setOpen(false)}><ListChecks size={18} /><span>Tasks</span></NavLink>
+          <NavLink to="/quotations" onClick={() => setOpen(false)}><ReceiptText size={18} /><span>Quotations</span></NavLink>
           <NavLink to="/settings" onClick={() => setOpen(false)}><SettingsIcon size={18} /><span>Settings</span></NavLink>
         </nav>
       </aside>
