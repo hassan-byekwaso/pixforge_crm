@@ -10,7 +10,8 @@
     "test": "vitest run",
     "lint": "eslint src --max-warnings 0",
     "bootstrap-admin": "tsx src/scripts/bootstrap-admin.ts",
-    "health-check": "tsx src/scripts/health-check.ts"
+    "health-check": "tsx src/scripts/health-check.ts",
+"audit-customer-duplicates": "tsx src/scripts/audit-customer-duplicates.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

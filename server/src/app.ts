@@ -20,6 +20,7 @@ import { reportRoutes } from './routes/reportRoutes.js';
 import { jobRoutes } from './routes/jobRoutes.js';
 import { settingsRoutes } from './routes/settingsRoutes.js';
 import { errorHandler } from './middleware/errorHandler.js';
+import { requireAllowedOrigin } from './middleware/originProtection.js';
 
 export const app = express();
 app.disable('x-powered-by');
@@ -28,6 +29,7 @@ app.use(helmet({ crossOriginResourcePolicy: { policy: 'same-origin' } }));
 app.use(cors({ origin: env.CLIENT_URL, credentials: true, methods: ['GET', 'POST', 'PUT', 'DELETE'] }));
 app.use(express.json({ limit: '1mb' }));
 app.use(cookieParser());
+app.use(requireAllowedOrigin);
 app.use(rateLimit({ windowMs: 15 * 60 * 1000, limit: 300, standardHeaders: true, legacyHeaders: false }));
 
 app.get('/api/health', (_req, res) => {
