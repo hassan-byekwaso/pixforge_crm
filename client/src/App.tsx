@@ -5,6 +5,8 @@ import { Login } from './pages/Login';
 import { Dashboard } from './pages/Dashboard';
 import { Customers } from './pages/Customers';
 import { Settings } from './pages/Settings';
+import { Leads } from './pages/Leads';
+import { FollowUps } from './pages/FollowUps';
 
 export function App() {
   const { user, loading } = useAuth();
@@ -16,6 +18,8 @@ export function App() {
       <Route element={user ? <AppLayout /> : <Navigate to="/login" replace />}>
         <Route path="/" element={<Dashboard />} />
         <Route path="/customers" element={<Customers />} />
+        <Route path="/leads" element={<Leads />} />
+        <Route path="/follow-ups" element={<FollowUps />} />
         <Route path="/settings" element={<Settings />} />
       </Route>
       <Route path="*" element={<Navigate to={user ? '/' : '/login'} replace />} />
