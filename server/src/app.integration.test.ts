@@ -411,6 +411,26 @@ integrationDescribe('MongoDB-backed Milestone 1 acceptance', () => {
     await authenticatedSession.put(`/api/quotations/${quotation.body.data._id}`).send({ status: 'Sent' }).expect(200);
     await authenticatedSession.put(`/api/quotations/${quotation.body.data._id}`).send({ status: 'Accepted' }).expect(200);
 
+    const csvCustomer = await authenticatedSession.post('/api/customers').send({
+      fullName: 'CSV Cafe Acceptance', companyName: 'Café Studio', country: 'Kenya',
+    }).expect(201);
+    expect(csvCustomer.body.data.fullName).toBe('CSV Cafe Acceptance');
+
+    const csvExports = [
+      { type: 'customers', header: '"Name","Email","Phone","Country","Status"', value: 'Café Studio' },
+      { type: 'leads', header: '"Name","Email","Phone","Status","Estimated Budget KES"', value: 'Production Workflow Lead' },
+      { type: 'projects', header: '"Project","Status","Priority","Progress","Expected Completion"', value: 'Production Workflow Project' },
+      { type: 'tasks', header: '"Title","Status","Priority","Due","Completed"', value: 'Configure implementation' },
+      { type: 'quotations', header: '"Reference","Status","Subtotal","Tax","Total","Expiry"', value: quotation.body.data.reference as string },
+    ];
+    for (const csvExport of csvExports) {
+      const response = await authenticatedSession.get(`/api/reports/csv/${csvExport.type}`).expect(200);
+      expect(response.headers['content-type']).toMatch(/text\/csv;\s*charset=utf-8/i);
+      expect(response.headers['content-disposition']).toBe(`attachment; filename="pixforge-${csvExport.type}-report.csv"`);
+      expect(response.text.split(/\r?\n/, 1)[0]).toBe(csvExport.header);
+      expect(response.text).toContain(csvExport.value);
+    }
+
     const conversation = await authenticatedSession.post('/api/inbox/conversations').send({
       channel: 'Website', subject: 'CRM implementation enquiry', customer: customerId,
       assignedPerson,
