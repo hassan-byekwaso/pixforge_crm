@@ -7,6 +7,7 @@ import { env } from './config/env.js';
 import { authRoutes } from './routes/authRoutes.js';
 import { customerRoutes } from './routes/customerRoutes.js';
 import { dashboardRoutes } from './routes/dashboardRoutes.js';
+import { followUpRoutes } from './routes/followUpRoutes.js';
 import { leadRoutes } from './routes/leadRoutes.js';
 import { settingsRoutes } from './routes/settingsRoutes.js';
 import { errorHandler } from './middleware/errorHandler.js';
@@ -27,6 +28,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/customers', customerRoutes);
 app.use('/api/leads', leadRoutes);
+app.use('/api/follow-ups', followUpRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use((_req, res) => {
   res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Route not found' } });

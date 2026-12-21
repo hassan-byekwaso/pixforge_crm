@@ -7,6 +7,7 @@ import { env } from './config/env.js';
 import { ActivityLog } from './models/ActivityLog.js';
 import { BusinessSettings } from './models/BusinessSettings.js';
 import { Customer } from './models/Customer.js';
+import { FollowUp } from './models/FollowUp.js';
 import { Lead } from './models/Lead.js';
 import { User } from './models/User.js';
 
@@ -26,7 +27,7 @@ integrationDescribe('MongoDB-backed Milestone 1 acceptance', () => {
 
     await connectDatabase();
     expect(mongoose.connection.name).toBe(databaseName);
-    await Promise.all([ActivityLog.init(), BusinessSettings.init(), Customer.init(), Lead.init(), User.init()]);
+    await Promise.all([ActivityLog.init(), BusinessSettings.init(), Customer.init(), FollowUp.init(), Lead.init(), User.init()]);
     expect(await User.countDocuments({ role: 'administrator' })).toBe(1);
   });
 
@@ -49,6 +50,13 @@ integrationDescribe('MongoDB-backed Milestone 1 acceptance', () => {
       request(app).get(`/api/customers/${customerId}`),
       request(app).put(`/api/customers/${customerId}`).send({ fullName: 'Private' }),
       request(app).delete(`/api/customers/${customerId}`),
+      request(app).get('/api/follow-ups'),
+      request(app).post('/api/follow-ups').send({}),
+      request(app).get(`/api/follow-ups/${customerId}`),
+      request(app).put(`/api/follow-ups/${customerId}`).send({}),
+      request(app).post(`/api/follow-ups/${customerId}/reschedule`).send({}),
+      request(app).post(`/api/follow-ups/${customerId}/complete`).send({}),
+      request(app).post(`/api/follow-ups/${customerId}/cancel`).send({}),
       request(app).get('/api/leads'),
       request(app).post('/api/leads').send({ fullName: 'Private' }),
       request(app).get(`/api/leads/${customerId}`),
@@ -203,5 +211,84 @@ integrationDescribe('MongoDB-backed Milestone 1 acceptance', () => {
     await authenticatedSession.delete(`/api/leads/${leadTwoId}`).expect(200);
     await authenticatedSession.get(`/api/leads/${leadTwoId}`).expect(404);
     await authenticatedSession.delete(`/api/leads/${leadThreeId}`).expect(200);
+  }, 30_000);
+
+  it('creates and manages follow-ups for leads and customers with lifecycle history', async () => {
+    await authenticatedSession.post('/api/auth/login').send({ email: adminEmail, password: adminPassword }).expect(200);
+    const administrator = await authenticatedSession.get('/api/auth/me').expect(200);
+    const assignedPerson = administrator.body.data.id as string;
+
+    const lead = await authenticatedSession.post('/api/leads').send({
+      fullName: 'Follow-up Lead', email: 'followup.lead@example.invalid', source: 'Referral',
+      requestedService: 'Website redesign', estimatedBudgetKes: 150000,
+    }).expect(201);
+    const customer = await authenticatedSession.post('/api/customers').send({
+      fullName: 'Follow-up Customer', email: 'followup.customer@example.invalid', country: 'Kenya',
+    }).expect(201);
+
+    const now = Date.now();
+    const overdue = await authenticatedSession.post('/api/follow-ups').send({
+      targetType: 'Lead', targetId: lead.body.data._id, subject: 'OverdueAlphaUnique proposal call',
+      description: 'Discuss the website proposal', dueAt: new Date(now - 86_400_000).toISOString(), assignedPerson,
+    }).expect(201);
+    const today = await authenticatedSession.post('/api/follow-ups').send({
+      targetType: 'Customer', targetId: customer.body.data._id, subject: 'Nairobi customer check-in',
+      dueAt: new Date(now + 3_600_000).toISOString(), assignedPerson,
+    }).expect(201);
+    const upcoming = await authenticatedSession.post('/api/follow-ups').send({
+      targetType: 'Lead', targetId: lead.body.data._id, subject: 'Next proposal review',
+      dueAt: new Date(now + 172_800_000).toISOString(), assignedPerson,
+    }).expect(201);
+
+    expect(overdue.body.data.effectiveStatus).toBe('Overdue');
+    expect(overdue.body.data.history).toHaveLength(1);
+    expect(overdue.body.data.history[0].action).toBe('created');
+
+    await authenticatedSession.post('/api/follow-ups').send({
+      targetType: 'Customer', targetId: new mongoose.Types.ObjectId().toString(), subject: 'Missing target',
+      dueAt: new Date(now + 86_400_000).toISOString(), assignedPerson,
+    }).expect(404);
+
+    const search = await authenticatedSession.get('/api/follow-ups').query({ search: 'OverdueAlphaUnique' }).expect(200);
+    expect(search.body.meta.total).toBe(1);
+    expect(search.body.data[0]._id).toBe(overdue.body.data._id);
+
+    const overdueList = await authenticatedSession.get('/api/follow-ups').query({ effectiveStatus: 'Overdue' }).expect(200);
+    expect(overdueList.body.data.some((item: { _id: string }) => item._id === overdue.body.data._id)).toBe(true);
+    const todayList = await authenticatedSession.get('/api/follow-ups').query({ effectiveStatus: 'Today' }).expect(200);
+    expect(todayList.body.data.some((item: { _id: string }) => item._id === today.body.data._id)).toBe(true);
+    const upcomingList = await authenticatedSession.get('/api/follow-ups').query({ effectiveStatus: 'Upcoming' }).expect(200);
+    expect(upcomingList.body.data.some((item: { _id: string }) => item._id === upcoming.body.data._id)).toBe(true);
+
+    const rescheduled = await authenticatedSession.post(`/api/follow-ups/${upcoming.body.data._id}/reschedule`).send({
+      dueAt: new Date(now + 259_200_000).toISOString(), note: 'Customer requested another day',
+    }).expect(200);
+    expect(rescheduled.body.data.effectiveStatus).toBe('Upcoming');
+    expect(rescheduled.body.data.history).toHaveLength(2);
+    expect(rescheduled.body.data.history[1].action).toBe('rescheduled');
+
+    const completed = await authenticatedSession.post(`/api/follow-ups/${today.body.data._id}/complete`).send({
+      completionNotes: 'Requirements confirmed',
+    }).expect(200);
+    expect(completed.body.data).toMatchObject({ status: 'Completed', effectiveStatus: 'Completed' });
+    await authenticatedSession.post(`/api/follow-ups/${today.body.data._id}/complete`).send({}).expect(409);
+
+    const cancelled = await authenticatedSession.post(`/api/follow-ups/${overdue.body.data._id}/cancel`).send({
+      note: 'Lead is no longer reachable',
+    }).expect(200);
+    expect(cancelled.body.data).toMatchObject({ status: 'Cancelled', effectiveStatus: 'Cancelled' });
+    await authenticatedSession.post(`/api/follow-ups/${overdue.body.data._id}/reschedule`).send({
+      dueAt: new Date(now + 86_400_000).toISOString(),
+    }).expect(409);
+
+    await authenticatedSession.get(`/api/follow-ups/${upcoming.body.data._id}`).expect(200);
+    await authenticatedSession.put(`/api/follow-ups/${upcoming.body.data._id}`).send({
+      subject: 'Proposal review rescheduled', assignedPerson,
+    }).expect(200);
+
+    const filtered = await authenticatedSession.get('/api/follow-ups').query({
+      targetType: 'Lead', status: 'Pending', page: 1, limit: 10,
+    }).expect(200);
+    expect(filtered.body.meta.limit).toBe(10);
   }, 30_000);
 });

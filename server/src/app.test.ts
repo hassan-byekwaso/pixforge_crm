@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { app } from './app.js';
 import { customerSchema } from './validators/customer.js';
 import { createLeadSchema, leadQuerySchema, updateLeadSchema } from './validators/lead.js';
+import { createFollowUpSchema, followUpQuerySchema, rescheduleFollowUpSchema } from './validators/followUp.js';
+import { effectiveStatus, nairobiTodayBounds } from './controllers/followUpController.js';
+import { FollowUp } from './models/FollowUp.js';
 
 describe('PixForge CRM API foundation', () => {
   it('reports service health without a database connection', async () => {
@@ -22,6 +25,50 @@ describe('PixForge CRM API foundation', () => {
     ]);
 
     expect(responses.map((response) => response.status)).toEqual([401, 401, 401, 401, 401]);
+  });
+
+  it('requires authentication for every follow-up endpoint', async () => {
+    const id = '507f1f77bcf86cd799439011';
+    const responses = await Promise.all([
+      request(app).get('/api/follow-ups'),
+      request(app).post('/api/follow-ups').send({}),
+      request(app).get(`/api/follow-ups/${id}`),
+      request(app).put(`/api/follow-ups/${id}`).send({}),
+      request(app).post(`/api/follow-ups/${id}/reschedule`).send({}),
+      request(app).post(`/api/follow-ups/${id}/complete`).send({}),
+      request(app).post(`/api/follow-ups/${id}/cancel`).send({}),
+    ]);
+    expect(responses.map((response) => response.status)).toEqual([401, 401, 401, 401, 401, 401, 401]);
+  });
+
+  it('validates follow-up data and Nairobi date boundaries', () => {
+    const id = '507f1f77bcf86cd799439011';
+    const valid = createFollowUpSchema.parse({
+      targetType: 'Lead', targetId: id, subject: '  Proposal follow-up  ',
+      dueAt: '2026-12-21T08:30:00.000Z', assignedPerson: id,
+    });
+    expect(valid.subject).toBe('Proposal follow-up');
+    expect(() => createFollowUpSchema.parse({ targetType: 'Lead', targetId: 'bad', subject: '', dueAt: 'bad', assignedPerson: id })).toThrow();
+    expect(() => rescheduleFollowUpSchema.parse({ dueAt: 'bad' })).toThrow();
+    expect(() => followUpQuerySchema.parse({ effectiveStatus: 'Archived' })).toThrow();
+
+    const now = new Date('2026-12-21T09:30:00.000Z');
+    const bounds = nairobiTodayBounds(now);
+    expect(bounds.start.toISOString()).toBe('2026-12-20T21:00:00.000Z');
+    expect(bounds.end.toISOString()).toBe('2026-12-21T21:00:00.000Z');
+  });
+
+  it('derives overdue, today, upcoming and finalized follow-up statuses', () => {
+    const id = '507f1f77bcf86cd799439011';
+    const now = new Date('2026-12-21T09:30:00.000Z');
+    const pending = new FollowUp({ targetType: 'Lead', target: id, subject: 'Test', dueAt: new Date('2026-12-20T20:00:00.000Z'), assignedPerson: id, status: 'Pending' });
+    expect(effectiveStatus(pending, now)).toBe('Overdue');
+    pending.dueAt = new Date('2026-12-21T10:00:00.000Z');
+    expect(effectiveStatus(pending, now)).toBe('Today');
+    pending.dueAt = new Date('2026-12-22T10:00:00.000Z');
+    expect(effectiveStatus(pending, now)).toBe('Upcoming');
+    pending.status = 'Completed';
+    expect(effectiveStatus(pending, now)).toBe('Completed');
   });
 
   it('rejects invalid customer input', () => {

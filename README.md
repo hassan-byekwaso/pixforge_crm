@@ -14,6 +14,13 @@ PixForge AI CRM is the private internal CRM and business management platform for
 - Editable PixForge business settings
 - Responsive desktop and mobile layout
 
+## Stage 2 and Stage 3 backend includes
+
+- Lead CRUD, search, filters, pagination and stage history
+- Protected lead and customer follow-up management
+- UTC follow-up timestamps with Africa/Nairobi-derived overdue, today and upcoming views
+- Follow-up completion, rescheduling, cancellation and lifecycle history
+
 ## Requirements
 
 - Windows PowerShell
