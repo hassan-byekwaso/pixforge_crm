@@ -14,6 +14,7 @@ import { taskRoutes } from './routes/taskRoutes.js';
 import { quotationRoutes } from './routes/quotationRoutes.js';
 import { inboxRoutes } from './routes/inboxRoutes.js';
 import { aiRoutes } from './routes/aiRoutes.js';
+import { integrationRoutes } from './routes/integrationRoutes.js';
 import { settingsRoutes } from './routes/settingsRoutes.js';
 import { errorHandler } from './middleware/errorHandler.js';
 
@@ -39,6 +40,7 @@ app.use('/api/tasks', taskRoutes);
 app.use('/api/quotations', quotationRoutes);
 app.use('/api/inbox', inboxRoutes);
 app.use('/api/ai', aiRoutes);
+app.use('/api/integrations', integrationRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use((_req, res) => {
   res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Route not found' } });

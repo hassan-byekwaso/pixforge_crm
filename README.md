@@ -18,6 +18,7 @@ PixForge AI CRM is the private internal CRM and business management platform for
 
 - Lead CRUD, search, filters, pagination and stage history
 - Protected lead and customer follow-up management
+- Provider-independent integration status for Gmail, WhatsApp, Messenger and Instagram
 - Atomic Won-lead conversion into a new or existing customer with duplicate checks
 - UTC follow-up timestamps with Africa/Nairobi-derived overdue, today and upcoming views
 - Follow-up completion, rescheduling, cancellation and lifecycle history
