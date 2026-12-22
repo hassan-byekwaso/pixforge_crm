@@ -16,6 +16,9 @@
 - Add CSRF protection if authentication cookies are ever accepted from cross-site browser contexts.
 - Review duplicate Customer indexes before adding uniqueness migrations.
 - Add a persistent queue/scheduler for notification and integration retries.
+- Job effect fencing uses MongoDB transactions and therefore requires a replica-set deployment (Atlas is supported).
+- Configure `JOB_MAX_EXECUTION_MS` (default 900000; maximum 86400000) to bound each handler.
+- Pause legacy `/api/jobs/process` triggers before enabling the lease-based worker. Obtain the Atlas SRV host independently from the Atlas cluster details, then run `npm run migrate-job-lease-index -w server -- --dry-run --confirm-cluster-host <verified-host>` to inspect the exact `lockedAt_1` TTL index. If the dry run reports the expected index, run the same command without `--dry-run` between stopping the old worker and enabling the new one. The migration disables Mongoose auto-indexing and removes no job records; unexpected index definitions are refused.
 - Add server-side PDF generation if browser printing is not acceptable.
 
 ## Backup and recovery

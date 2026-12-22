@@ -12,6 +12,7 @@ const envSchema = z.object({
   JWT_SECRET: z.string().min(32).optional(),
   CLIENT_URL: z.string().url().default('http://localhost:5173'),
   COOKIE_SECURE: z.enum(['true', 'false']).default('false'),
+  JOB_MAX_EXECUTION_MS: z.coerce.number().int().positive().max(86_400_000).default(900_000),
 });
 
 const parsed = envSchema.safeParse(process.env);
